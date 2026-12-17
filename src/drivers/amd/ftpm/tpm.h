@@ -30,6 +30,8 @@ static inline tpm_result_t crb_tpm_init(void) { return TPM_CB_PROBE_FAILURE; }
 size_t crb_tpm_process_command(const void *tpm2_command, size_t command_size,
 			       void *tpm2_response, size_t max_response);
 bool crb_tpm_is_active(void);
+/* Boards may withhold fTPM until its flash service has been registered. */
+bool amd_ftpm_platform_ready(void);
 
 tis_sendrecv_fn crb_tis_probe(enum tpm_family *family);
 

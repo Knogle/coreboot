@@ -148,15 +148,28 @@ static int erase_region(const char *name, const enum boot_device boot_device)
  * if the TPM responds and is in IDLE mode, which should be the
  * normal bring up mode.
  */
+__weak bool amd_ftpm_platform_ready(void)
+{
+	return true;
+}
+
 tpm_result_t crb_tpm_init(void)
 {
 	bool psp_rpmc_nvram, psp_nvram, psp_dir;
+	if (!amd_ftpm_platform_ready()) {
+		printk(BIOS_ERR, "fTPM: platform flash service not ready; leaving TPM disabled\n");
+		return TPM_CB_PROBE_FAILURE;
+	}
 
 	/*
 	 * When recovery is required psp_ftpm_is_active() always returns false.
 	 * Thus handle recovery before checking if fTPM is usable.
 	 */
 	psp_ftpm_needs_recovery(&psp_rpmc_nvram, &psp_nvram, &psp_dir);
+	if (!CONFIG(AMD_FTPM_AUTO_RECOVERY) && (psp_rpmc_nvram || psp_nvram)) {
+		printk(BIOS_ERR, "fTPM: storage recovery required; automatic erase disabled\n");
+		return TPM_CB_PROBE_FAILURE;
+	}
 
 	if (psp_rpmc_nvram) {
 		if (erase_region(FMAP_NAME_PSP_RPMC_NVRAM, FLASH_PRIMARY))
@@ -327,6 +340,9 @@ size_t crb_tpm_process_command(const void *tpm2_command, size_t command_size,
  */
 bool crb_tpm_is_active(void)
 {
+	if (!amd_ftpm_platform_ready())
+		return false;
+
 	if (!psp_ftpm_is_active())
 		return false;
 

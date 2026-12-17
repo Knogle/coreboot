@@ -12,3 +12,11 @@ config AMD_CRB_FTPM
 	  Mainboard has AMD fTPM with Command Response Buffer support.
 	  The fTPM is based on the CRB interface as defined by TCG,
 	  but with reduced set of registers being implemented.
+
+config AMD_FTPM_AUTO_RECOVERY
+	bool "Automatically erase damaged fTPM storage"
+	depends on AMD_CRB_FTPM
+	default y
+	help
+	  Allow the driver to erase PSP TPM storage when the PSP requests recovery.
+	  Erasing this storage loses TPM secrets. Disable during platform bring-up.
