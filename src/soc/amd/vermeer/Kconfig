@@ -117,6 +117,31 @@ config VERMEER_APOB_FULL_DUMP
 	  "APOBDUMP <offset>: <hex>" lines (about 15 s at 115200 baud), for
 	  feeding the real APOB into tools/emu_stock_pei.py.
 
+config VERMEER_PCIE_DEBUG_DUMP
+	bool "Dump full PCIe link register state for the GPU, NVMe and chipset ports"
+	default n
+	depends on VERMEER_NATIVE_DXIO
+	help
+	  Print, read-only, for each external port: the complete 256-byte PCI
+	  configuration space, decoded LNKCAP/LNKCTL/LNKSTA/LNKCTL2/LNKCAP2,
+	  device status, extended capabilities with AER error status, the port's
+	  SMN 0x200-0x2fc and 0x080-0x09c register windows, eight sampled
+	  LC_STATE0 values, and after enumeration the NVMe endpoint's own link
+	  registers. Nothing is written, so link behaviour is unchanged; the cost
+	  is roughly 1-2 s of UART time per port at 115200 baud.
+
+config VERMEER_PCIE_MAX_SPEED
+	int "DXIO maximum link speed for the GPU and NVMe ports"
+	range 1 3
+	default 1
+	depends on VERMEER_NATIVE_DXIO
+	help
+	  Set the maximum generation in the graphics and NVMe descriptors.
+	  Gen1 keeps both links active on the MS-7B86. Automatic selection
+	  can leave the data link layer inactive and prevent enumeration.
+	  Leave the port type bits unchanged. Only the chipset uses the
+	  Promontory link type.
+
 config VERMEER_PSP_SMU_BARS
 	bool "Program the PSP/SMU MMIO BARs and PSP_ADDR MSR like stock PEI"
 	default n
@@ -205,6 +230,199 @@ config VERMEER_TEST_NO_HIGH_RAM
 	help
 	  Diagnostic. The payload then only sees memory below 4 GiB, which tells
 	  whether DMA or CPU access above 4 GiB corrupts EDK2 memory.
+
+config VERMEER_PCIE_STOCK_STRAPS
+	bool "Program the PCIe straps stock 1.J5 writes (Gen3 EQ, SPC, misc)"
+	default n
+	depends on VERMEER_NATIVE_DXIO
+	help
+	  Values recorded by emulating the stock AmdNbioPciePei with its real PCD
+	  database (docs/emu-stock-pcie-straps-2026-11-03.md): Gen3 EQ straps
+	  0x9f..0xa4 = 3,3,7,7,7,5 (we wrote 0), per-port SPC Gen3 0xf9 = 1 (we
+	  wrote 0) and the per-wrapper strap set stock writes before reconfig.
+
+config VERMEER_PCIE_STOCK_DESCRIPTOR
+	bool "Use the stock descriptor speed policy: Auto speed, misc 7"
+	default n
+	depends on VERMEER_NATIVE_DXIO
+	help
+	  Stock loads GPU/NVMe with link word 0x180001 (speed auto) and misc word 7,
+	  and the chipset with misc 7 as well. Overrides the *_MAX_SPEED options.
+
+config VERMEER_PCIE_GEN4_START
+	bool "Ask the SMU to train GPU/NVMe at Gen4 (stock straps and misc)"
+	default n
+	depends on VERMEER_NATIVE_DXIO && VERMEER_PCIE_STOCK_STRAPS
+	help
+	  Keeps the stock descriptor's misc word (7) and the stock Gen3 EQ/SPC
+	  straps, but sets bits 4:7 of the GPU and NVMe link words to 4
+	  (0x188041 / 0x182041). This asks the SMU to advertise Gen4 in the root
+	  port and train at 16 GT/s from the start.
+
+	  Measured 2026-11-04: a post-training DXIO request 0x810 with target 4
+	  is accepted, but the link stays at Gen3 because PCI_EXP_LNKCAP2 keeps
+	  reporting only Gen1/2/3 (0x0000000e); LC_SPEED_CNTL already has the
+	  Gen2/3/4 straps set (0x207). So the advertised maximum comes from the
+	  descriptor/APCB policy, not the endpoint speed request.
+
+	  AMD and MSI never enabled Gen4 on B450; the slot and M.2 traces are not
+	  validated at 16 GT/s and there are no Gen4 EQ presets in the stock
+	  straps. If training fails, io_init.c retries at Gen3 and then Gen1, so
+	  the SATA/NVMe boot path should still come up.
+
+config VERMEER_PCIE_SPEED_STRAP_TEST
+	bool "Experiment: write per-port straps +0x0d/+0x1b on GPU/NVMe"
+	default n
+	depends on VERMEER_NATIVE_DXIO && VERMEER_PCIE_STOCK_STRAPS
+	help
+	  Both straps read 2 on every port in the 2026-11-17 dump. Writes
+	  VERMEER_PCIE_SPEED_STRAP_VALUE before DXIO reconfiguration.
+
+config VERMEER_PCIE_SPEED_STRAP_VALUE
+	int "Value for the +0x0d/+0x1b speed strap experiment"
+	default 3
+	depends on VERMEER_PCIE_SPEED_STRAP_TEST
+
+config VERMEER_PCIE_GEN4_MISC4
+	bool "Donor experiment: request Gen4 in the CPU port misc field"
+	default n
+	depends on VERMEER_PCIE_GEN4_START
+	help
+	  Set the GPU and CPU NVMe descriptor misc words to 4, matching the
+	  previous Gen4 variant B, while requesting Gen4 in the link word.
+	  Keep the chipset descriptor and its Gen3 speed-change path unchanged.
+	  Intended for controlled comparison of stock and donor AMD firmware.
+
+config VERMEER_PCIE_STRAP_DUMP
+	bool "Log the per-port PCIe strap block before reconfig (read-only)"
+	default n
+	depends on VERMEER_NATIVE_DXIO
+	help
+	  Reads straps 0xed..0x14d (+ port * 0x61) of every engine through the
+	  DXIO strap window before coreboot writes any strap, and logs them.
+	  After the writes it reads back strap 0x9f, which stock programs to 3,
+	  to show whether the window returns data at all.
+
+config VERMEER_PCIE_TLS_STRAP
+	bool "Write the per-port target link speed strap (0xfd) on GPU and NVMe"
+	default n
+	depends on VERMEER_NATIVE_DXIO
+	help
+	  openSIL names strap 0xfd STRAP_BIF_TARGET_LINK_SPEED_A (Phoenix
+	  MpioPcieStrapsPhx.h, written as 0 on every controller). Stock 1.J5
+	  never writes it, so the value comes from ABL. Applies to all engines
+	  except the chipset link.
+
+config VERMEER_PCIE_TLS_STRAP_VALUE
+	int "Value for strap 0xfd"
+	default 4
+	depends on VERMEER_PCIE_TLS_STRAP
+
+config VERMEER_PCIE_GEN4_STRAP_PROBE
+	bool "Write candidate Gen4 straps on GPU and NVMe ports"
+	default n
+	depends on VERMEER_NATIVE_DXIO
+	help
+	  Port-relative straps (port block starts at 0xed + port * 0x61) that
+	  ABL leaves at 3 on every port: +0x51, +0x54, +0x55, +0x5c, +0x5e are
+	  written to 4, and +0x10 (0xfd) to 3. Each write is logged with the
+	  value before and after. Applies to all engines except the chipset link.
+
+config VERMEER_PCIE_FOUR_X4
+	bool "Split the x16 graphics slot into four x4 ports (bifurcation)"
+	default n
+	depends on VERMEER_NATIVE_DXIO
+	help
+	  Experimental, from the ASRock Rack B565D4-V1L AM4 port. Describes lanes
+	  16..31 to DXIO as four x4 engines on 03.1..03.4 (lanes 28-31, 24-27,
+	  20-23, 16-19) for a passive x4x4x4x4 riser card (four NVMe drives or
+	  FPGA cards). A GPU in the slot then trains at x4 only. Per-engine
+	  training results are logged as "Vermeer DXIO:" lines.
+
+config VERMEER_PCIE_GPU_MAX_SPEED
+	int "DXIO maximum link speed for the x16 graphics port"
+	range 1 4
+	default VERMEER_PCIE_MAX_SPEED
+	depends on VERMEER_NATIVE_DXIO
+	help
+	  Same descriptor field as VERMEER_PCIE_MAX_SPEED (bits 4:7 of the link
+	  word), but only for the CPU x16 graphics port (lanes 16..31, 00:03.1).
+	  Defaults to the GPU/NVMe value. 4 = Gen4 (0x180041) is experimental:
+	  AMD and MSI never enabled Gen4 on B450, so the slot traces are not
+	  validated for 16 GT/s. The Gen2 descriptor raised the root port's
+	  LNKCAP from Gen1 to Gen2 on 2026-11-02, which is why this field is
+	  expected to set the advertised speed. If training fails, the generic
+	  retrain path in io_init.c retries at Gen3 and then Gen1.
+
+config VERMEER_PCIE_SMU_SPEED_EXPERIMENT
+	bool "Try the stock DXIO speed-change request on the chipset link"
+	default n
+	depends on VERMEER_NATIVE_DXIO
+	help
+	  After successful native DXIO training, send the stock PcieSetSpeed
+	  request 0x810 to the Promontory link only. Check the service reply and
+	  negotiated speed, then request Gen1 on failure. GPU/NVMe descriptor
+	  policy is unchanged. This experiment has not been validated on hardware;
+	  a failed chipset link can prevent access to the SATA boot disk.
+
+config VERMEER_PCIE_SMU_TARGET_SPEED
+	int "Chipset target speed for the DXIO speed-change experiment"
+	range 2 3
+	default 2
+	depends on VERMEER_PCIE_SMU_SPEED_EXPERIMENT
+
+config VERMEER_PCIE_SMU_ENDPOINT_SPEED
+	bool "Try the stock DXIO speed-change request on the GPU and NVMe links"
+	default n
+	depends on VERMEER_NATIVE_DXIO
+	help
+	  After native DXIO training and link qualification, ask the SMU to
+	  raise the GPU and NVMe engines to the target speed with the stock
+	  PcieSetSpeed request 0x810. This models the stock descriptor comment
+	  "Forcing Gen3 on this PCIe port for ESM sequence later": train at a
+	  lower rate first, then request the higher one, instead of starting
+	  training at Gen3 (which the 2026-11-01 explicit descriptor test left
+	  in engine state 17 at Gen1). On failure it restores the speed the port
+	  already trained, then falls back to Gen1. The chipset and SATA path are
+	  never touched.
+
+	  Reference: "Vermeer endpoint SMU speed: negotiated Gen3 x4".
+
+config VERMEER_PCIE_SMU_ENDPOINT_TARGET_SPEED
+	int "GPU/NVMe target speed for the DXIO speed-change experiment"
+	range 2 4
+	default 3
+	depends on VERMEER_PCIE_SMU_ENDPOINT_SPEED
+	help
+	  Target generation requested through DXIO request 0x810 for the GPU
+	  (descriptor index 0) and NVMe (index 1) engines. Use 3 for Gen3, 2 to
+	  exercise the same path with Gen2, or 4 for Gen4. Gen4 is experimental:
+	  B450 was never validated for 16 GT/s, and the NVMe drive must be a Gen4
+	  part. Failure restores the trained speed, then Gen1.
+
+config VERMEER_PCIE_SMU_GPU_TARGET_SPEED
+	int "GPU-only target speed for the DXIO speed-change experiment"
+	range 2 4
+	default VERMEER_PCIE_SMU_ENDPOINT_TARGET_SPEED
+	depends on VERMEER_PCIE_SMU_ENDPOINT_SPEED
+	help
+	  Target for the x16 graphics engine (index 0, CPU lanes 16..31) only;
+	  NVMe keeps VERMEER_PCIE_SMU_ENDPOINT_TARGET_SPEED. 4 = Gen4 is
+	  experimental: B450 was never validated for 16 GT/s. Failure restores
+	  the trained speed, then Gen1.
+
+config VERMEER_PCIE_SPEED_EXPERIMENT
+	bool "Try a runtime link-speed change on the GPU and NVMe ports"
+	default n
+	depends on VERMEER_NATIVE_DXIO
+	help
+	  After DXIO has trained the GPU and NVMe links, probe whether the PCIe
+	  link speed can be raised at runtime: check whether the Link Capabilities
+	  registers and the LC_SPEED_CNTL Gen2/Gen3/Gen4 enable straps are
+	  writable, then retrain to Gen2 and Gen3 and fall back to Gen1 if that
+	  fails. The chipset port is never touched, so SATA boot survives a failed
+	  experiment. Diagnostic only; the normal boot flow is unchanged when the
+	  option is off.
 
 config VERMEER_VENDOR_IMAGE
 	string "Vendor firmware image to take the AMD PSP/BIOS directories from"
