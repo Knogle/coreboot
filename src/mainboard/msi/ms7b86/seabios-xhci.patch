@@ -1,0 +1,355 @@
+diff --git a/src/boot.c b/src/boot.c
+index 5c37dafd..a69b2030 100644
+--- a/src/boot.c
++++ b/src/boot.c
+@@ -21,6 +21,7 @@
+ #include "string.h" // memset
+ #include "util.h" // irqtimer_calc
+ #include "tcgbios.h" // tpm_*
++#include "x86.h" // cpuid, rdmsr, readl, writel
+
+ /****************************************************************
+  * Helper search functions
+@@ -649,18 +650,23 @@ get_raw_keystroke(void)
+     return br.ax;
+ }
+
++static int Ms7b86PollBootMenu;
++
+ // Read a keystroke - waiting up to 'msec' milliseconds.
+ // returns both scancode and ascii code.
+ int
+ get_keystroke_full(int msec)
+ {
+-    u32 end = irqtimer_calc(msec);
++    u32 end = Ms7b86PollBootMenu ? timer_calc(msec) : irqtimer_calc(msec);
+     for (;;) {
+         if (check_for_keystroke())
+             return get_raw_keystroke();
+-        if (irqtimer_check(end))
++        if (Ms7b86PollBootMenu ? timer_check(end) : irqtimer_check(end))
+             return -1;
+-        yield_toirq();
++        if (Ms7b86PollBootMenu)
++            yield(); // No HLT while the only wake-up timer is unavailable.
++        else
++            yield_toirq();
+     }
+ }
+
+@@ -691,9 +697,81 @@ static const char menuchars[] = {
+ };
+
+ // Show IPL option menu.
++// MS-7B86 bring-up: measure real IRQ0 delivery using the independent polled timer.
++static void
++ms7b86_irq_source(void)
++{
++    // Latch counter 0 without reprogramming its mode or divisor.
++    outb(0, 0x43);
++    u32 pit = inb(0x40);
++    pit |= (u32)inb(0x40) << 8;
++    outb(0x0a, 0x20);
++    u32 irr = inb(0x20);
++    outb(0x0b, 0x20);
++    u32 isr = inb(0x20);
++    outb(0x0a, 0x20);
++    u32 base = rdmsr(0x1b) & 0xfffff000;
++    dprintf(1, "MS7B86 IRQ source: PIT0=%04x PIC IRR=%02x ISR=%02x APIC SVR=%08x TPR=%08x PPR=%08x\n"
++            , pit, irr, isr, readl((void *)(base + 0xf0))
++            , readl((void *)(base + 0x80)), readl((void *)(base + 0xa0)));
++}
++
++static int
++ms7b86_irq_ticks(void)
++{
++    ms7b86_irq_source();
++    u32 before = irqtimer_calc(0), end = timer_calc(200);
++    unsigned int polls;
++    for (polls = 0; polls < 1048576 && !timer_check(end); polls++)
++        yield();
++    u32 after = irqtimer_calc(0);
++    ms7b86_irq_source();
++    dprintf(1, "MS7B86 IRQ0 probe: ticks %u -> %u, polls %u\n"
++            , before, after, polls);
++    return before != after;
++}
++
++static void
++ms7b86_irq_timer_handoff(void)
++{
++    if (!CONFIG_COREBOOT || !CONFIG_HARDWARE_IRQ)
++        return;
++    u32 eax, ebx, ecx, edx;
++    cpuid(1, &eax, &ebx, &ecx, &edx);
++    if (eax != 0x00a20f12)
++        return;
++    u64 apic_base = rdmsr(0x1b);
++    if (!(apic_base & 0x800) || (apic_base & 0x400))
++        return;
++    void *lint0 = (void *)((u32)(apic_base & 0xfffff000) + 0x350);
++    void *ioselect = (void *)0xfec00000, *iodata = (void *)0xfec00010;
++    u32 old_lint0 = readl(lint0);
++    writel(ioselect, 0x10);
++    u32 old_rte0 = readl(iodata);
++    dprintf(1, "MS7B86 legacy IRQ route: LINT0=%08x IOAPIC0=%08x PIC mask=%02x:%02x\n"
++            , old_lint0, old_rte0, inb(0xa1), inb(0x21));
++    if (ms7b86_irq_ticks() || old_rte0 == 0xffffffff || old_lint0 == 0xffffffff)
++        return;
++    // Avoid delivering the PIC through two routes at once. Test direct LINT0.
++    writel(ioselect, 0x10);
++    writel(iodata, old_rte0 | 0x10000);
++    writel(lint0, (old_lint0 & ~0x1a700U) | 0x700);
++    if (ms7b86_irq_ticks()) {
++        dprintf(1, "MS7B86 IRQ0 delivery restored through LINT0 ExtINT\n");
++        return;
++    }
++    // Neither route delivered ticks. Restore the exact original configuration.
++    writel(lint0, old_lint0);
++    writel(ioselect, 0x10);
++    writel(iodata, old_rte0);
++    Ms7b86PollBootMenu = 1;
++    dprintf(1, "MS7B86 IRQ0 still inactive; original routing restored; polled boot-menu timeout enabled\n");
++}
++
+ void
+ interactive_bootmenu(void)
+ {
++    ms7b86_irq_timer_handoff();
+     if (! CONFIG_BOOTMENU)
+         return;
+     int show_boot_menu = romfile_loadint("etc/show-boot-menu", 1);
+diff --git a/src/hw/usb-xhci.c b/src/hw/usb-xhci.c
+index c35f2211..c5b0f97d 100644
+--- a/src/hw/usb-xhci.c
++++ b/src/hw/usb-xhci.c
+@@ -10,6 +10,7 @@
+ #include "memmap.h" // PAGE_SIZE
+ #include "output.h" // dprintf
+ #include "pcidevice.h" // foreachpci
++#include "pci.h" // pci_config_readw
+ #include "pci_ids.h" // PCI_CLASS_SERIAL_USB_XHCI
+ #include "pci_regs.h" // PCI_BASE_ADDRESS_0
+ #include "string.h" // memcpy
+@@ -438,6 +439,89 @@ xhci_free_pipes(struct usb_xhci_s *xhci)
+     // XXX - should walk list of pipes and free unused pipes.
+ }
+
++// MS-7B86 bring-up: read back the whole operational and interrupter state so a
++// register access problem can be told apart from a command-ring problem.
++static void
++ms7b86_xhci_regs(struct usb_xhci_s *xhci, const char *tag)
++{
++    dprintf(1, "MS7B86 xHCI %s: op=%p caplen=%02x dboff=%08x rtsoff=%08x"
++            " hcs1=%08x hcs2=%08x hcc=%08x\n"
++            , tag, xhci->op, readb(&xhci->caps->caplength)
++            , readl(&xhci->caps->dboff), readl(&xhci->caps->rtsoff)
++            , readl(&xhci->caps->hcsparams1), readl(&xhci->caps->hcsparams2)
++            , readl(&xhci->caps->hccparams));
++    dprintf(1, "MS7B86 xHCI %s: USBCMD=%08x USBSTS=%08x PAGESIZE=%08x DNCTL=%08x"
++            " CRCR=%08x:%08x DCBAAP=%08x:%08x CONFIG=%08x\n"
++            , tag, readl(&xhci->op->usbcmd), readl(&xhci->op->usbsts)
++            , readl(&xhci->op->pagesize), readl(&xhci->op->dnctl)
++            , readl(&xhci->op->crcr_high), readl(&xhci->op->crcr_low)
++            , readl(&xhci->op->dcbaap_high), readl(&xhci->op->dcbaap_low)
++            , readl(&xhci->op->config));
++    dprintf(1, "MS7B86 xHCI %s: ERSTSZ=%08x ERSTBA=%08x:%08x ERDP=%08x:%08x"
++            " IMAN=%08x IMOD=%08x\n"
++            , tag, readl(&xhci->ir->erstsz)
++            , readl(&xhci->ir->erstba_high), readl(&xhci->ir->erstba_low)
++            , readl(&xhci->ir->erdp_high), readl(&xhci->ir->erdp_low)
++            , readl(&xhci->ir->iman), readl(&xhci->ir->imod));
++    dprintf(1, "MS7B86 xHCI %s op00: %08x %08x %08x %08x | %08x %08x %08x %08x\n"
++            , tag
++            , readl(&xhci->op->usbcmd), readl(&xhci->op->usbsts)
++            , readl(&xhci->op->pagesize), readl(&xhci->op->reserved_01[0])
++            , readl(&xhci->op->reserved_01[1]), readl(&xhci->op->dnctl)
++            , readl(&xhci->op->crcr_low), readl(&xhci->op->crcr_high));
++    dprintf(1, "MS7B86 xHCI %s op20: %08x %08x %08x %08x | %08x %08x %08x\n"
++            , tag
++            , readl(&xhci->op->reserved_02[0]), readl(&xhci->op->reserved_02[1])
++            , readl(&xhci->op->reserved_02[2]), readl(&xhci->op->reserved_02[3])
++            , readl(&xhci->op->dcbaap_low), readl(&xhci->op->dcbaap_high)
++            , readl(&xhci->op->config));
++}
++
++// MS-7B86 bring-up: prove whether CRCR retains a value at all.
++static void
++ms7b86_xhci_crcr_probe(struct usb_xhci_s *xhci)
++{
++    u32 want = (u32)xhci->cmds | 1;
++
++    writel(&xhci->op->crcr_low, 0x12345001);
++    dprintf(1, "MS7B86 xHCI CRCR probe: wrote 12345001, read %08x:%08x\n"
++            , readl(&xhci->op->crcr_high), readl(&xhci->op->crcr_low));
++    writel(&xhci->op->crcr_low, 0);
++    dprintf(1, "MS7B86 xHCI CRCR probe: wrote 00000000, read %08x:%08x\n"
++            , readl(&xhci->op->crcr_high), readl(&xhci->op->crcr_low));
++    *(volatile u64 *)&xhci->op->crcr_low = (u64)want;
++    dprintf(1, "MS7B86 xHCI CRCR probe: wroteq %08x, read %08x:%08x\n"
++            , want, readl(&xhci->op->crcr_high), readl(&xhci->op->crcr_low));
++    writel(&xhci->op->crcr_low, want);
++    writel(&xhci->op->crcr_high, 0);
++    dprintf(1, "MS7B86 xHCI CRCR probe: restored %08x, read %08x:%08x\n"
++            , want, readl(&xhci->op->crcr_high), readl(&xhci->op->crcr_low));
++}
++
++// MS-7B86 bring-up: dump ring memory and test the doorbell register.
++static void
++ms7b86_xhci_rings(struct usb_xhci_s *xhci)
++{
++    u32 *cmd = (u32 *)xhci->cmds->ring;
++    u32 *evt = (u32 *)xhci->evts->ring;
++    u32 *eseg = (u32 *)xhci->eseg;
++
++    dprintf(1, "MS7B86 xHCI rings: caps=%p op=%p db=%p ir=%p cmds=%p evts=%p"
++            " eseg=%p devs=%p\n", xhci->caps, xhci->op, xhci->db, xhci->ir
++            , xhci->cmds, xhci->evts, xhci->eseg, xhci->devs);
++    dprintf(1, "MS7B86 xHCI erst: %08x %08x %08x %08x\n"
++            , eseg[0], eseg[1], eseg[2], eseg[3]);
++    dprintf(1, "MS7B86 xHCI cmd trb0: %08x %08x %08x %08x\n"
++            , cmd[0], cmd[1], cmd[2], cmd[3]);
++    dprintf(1, "MS7B86 xHCI evt trb0: %08x %08x %08x %08x\n"
++            , evt[0], evt[1], evt[2], evt[3]);
++    dprintf(1, "MS7B86 xHCI evt trb1: %08x %08x %08x %08x\n"
++            , evt[4], evt[5], evt[6], evt[7]);
++    writel(&xhci->db[0].doorbell, 0);
++    dprintf(1, "MS7B86 xHCI doorbell0: wrote 0, read %08x\n"
++            , readl(&xhci->db[0].doorbell));
++}
++
+ static void
+ configure_xhci(void *data)
+ {
+@@ -472,6 +556,7 @@ configure_xhci(void *data)
+     if (wait_bit(&xhci->op->usbsts, XHCI_STS_CNR, 0, 1000) != 0)
+         goto fail;
+
++    ms7b86_xhci_regs(xhci, "post-reset");
+     writel(&xhci->op->config, xhci->slots);
+     writel(&xhci->op->dcbaap_low, (u32)xhci->devs);
+     writel(&xhci->op->dcbaap_high, 0);
+@@ -489,6 +574,9 @@ configure_xhci(void *data)
+     writel(&xhci->ir->erstba_high, 0);
+     xhci->evts->cs = 1;
+
++    ms7b86_xhci_crcr_probe(xhci);
++    ms7b86_xhci_regs(xhci, "prog");
++
+     reg = readl(&xhci->caps->hcsparams2);
+     u32 spb = (reg >> 21 & 0x1f) << 5 | reg >> 27;
+     if (spb) {
+@@ -512,6 +600,9 @@ configure_xhci(void *data)
+     reg |= XHCI_CMD_RS;
+     writel(&xhci->op->usbcmd, reg);
+
++    ms7b86_xhci_regs(xhci, "run");
++    ms7b86_xhci_rings(xhci);
++
+     // Find devices
+     int count = xhci_check_ports(xhci);
+     xhci_free_pipes(xhci);
+@@ -544,13 +635,26 @@ xhci_controller_setup(void *baseaddr)
+     }
+     memset(xhci, 0, sizeof(*xhci));
+     xhci->caps  = baseaddr;
++    // Reject missing MMIO decode before following offsets from the controller.
++    u32 capheader = readl(baseaddr);
++    if (!capheader || capheader == 0xffffffff || (capheader & 0xff) < 0x20) {
++        dprintf(1, "XHCI: invalid capability header %08x at %p; skipping controller\n"
++                , capheader, baseaddr);
++        free(xhci);
++        return NULL;
++    }
++    u32 hcs1 = readl(&xhci->caps->hcsparams1);
++    u32 hcc  = readl(&xhci->caps->hccparams);
++    if (hcs1 == 0xffffffff || hcc == 0xffffffff || !(hcs1 & 0xff)) {
++        dprintf(1, "XHCI: inaccessible capability registers at %p\n", baseaddr);
++        free(xhci);
++        return NULL;
++    }
+     xhci->op    = baseaddr + readb(&xhci->caps->caplength);
+     xhci->pr    = baseaddr + readb(&xhci->caps->caplength) + 0x400;
+     xhci->db    = baseaddr + readl(&xhci->caps->dboff);
+     xhci->ir    = baseaddr + readl(&xhci->caps->rtsoff) + 0x20;
+
+-    u32 hcs1 = readl(&xhci->caps->hcsparams1);
+-    u32 hcc  = readl(&xhci->caps->hccparams);
+     xhci->ports = (hcs1 >> 24) & 0xff;
+     xhci->slots = hcs1         & 0xff;
+     xhci->xcap  = ((hcc >> 16) & 0xffff) << 2;
+@@ -563,11 +667,22 @@ xhci_controller_setup(void *baseaddr)
+             , xhci->context64 ? 64 : 32);
+
+     if (xhci->xcap) {
+-        u32 off;
++        u32 off, count = 0;
+         void *addr = baseaddr + xhci->xcap;
+         do {
++            // The first xECP is 16 bits in DWORD units. Bound the walk as well.
++            if ((u32)(addr - baseaddr) > 0x3fff0 || ++count > 256) {
++                dprintf(1, "XHCI: invalid extended capability chain\n");
++                free(xhci);
++                return NULL;
++            }
+             struct xhci_xcap *xcap = addr;
+             u32 ports, name, cap = readl(&xcap->cap);
++            if (cap == 0xffffffff) {
++                dprintf(1, "XHCI: inaccessible extended capability at %p\n", addr);
++                free(xhci);
++                return NULL;
++            }
+             switch (cap & 0xff) {
+             case 0x02:
+                 name  = readl(&xcap->data[0]);
+@@ -627,6 +742,23 @@ xhci_controller_setup_pci(struct pci_device *pci)
+         return;
+
+     dprintf(1, "PCI: XHCI at %pP (mmio %p)\n", pci, baseaddr);
++    dprintf(1, "MS7B86 xHCI pci: %04x:%04x class %04x progif %02x rev %02x"
++            " cmd %04x bar0 %08x:%08x hdr %02x\n"
++            , pci->vendor, pci->device, pci->class, pci->prog_if
++            , pci->revision, pci_config_readw(pci->bdf, PCI_COMMAND)
++            , pci_config_readl(pci->bdf, PCI_BASE_ADDRESS_0 + 4)
++            , pci_config_readl(pci->bdf, PCI_BASE_ADDRESS_0)
++            , pci->header_type);
++    // MS7B86: Enable Slot never completes although events arrive. Force the
++    // controller's DMA reads to snoop the CPU cache in case it fetches a
++    // stale command TRB with a No-Snoop read.
++    u8 pcie = pci_find_capability(pci->bdf, PCI_CAP_ID_EXP, 0);
++    if (pcie) {
++        u16 devctl = pci_config_readw(pci->bdf, pcie + PCI_EXP_DEVCTL);
++        pci_config_writew(pci->bdf, pcie + PCI_EXP_DEVCTL, devctl & ~0x0800);
++        dprintf(1, "MS7B86 xHCI devctl: %04x -> %04x (no-snoop cleared)\n"
++                , devctl, pci_config_readw(pci->bdf, pcie + PCI_EXP_DEVCTL));
++    }
+     pci_enable_busmaster(pci);
+
+     xhci = xhci_controller_setup(baseaddr);
+@@ -782,6 +914,14 @@ static int xhci_event_wait(struct usb_xhci_s *xhci,
+             return (status >> 24) & 0xff;
+         }
+         if (timer_check(end)) {
++            dprintf(1, "xHCI timeout: USBCMD=%08x USBSTS=%08x CRCR=%08x:%08x DCBAAP=%08x:%08x\n"
++                    , readl(&xhci->op->usbcmd), readl(&xhci->op->usbsts)
++                    , readl(&xhci->op->crcr_high), readl(&xhci->op->crcr_low)
++                    , readl(&xhci->op->dcbaap_high), readl(&xhci->op->dcbaap_low));
++            dprintf(1, "xHCI timeout: cmd ring=%p producer=%u completed=%u event index=%u cycle=%u ERDP=%08x:%08x\n"
++                    , xhci->cmds, xhci->cmds->nidx, xhci->cmds->eidx
++                    , xhci->evts->nidx, xhci->evts->cs
++                    , readl(&xhci->ir->erdp_high), readl(&xhci->ir->erdp_low));
+             warn_timeout();
+             return -1;
+         }
+@@ -838,6 +978,11 @@ static int xhci_cmd_submit(struct usb_xhci_s *xhci, struct xhci_inctx *inctx
+
+     mutex_lock(&xhci->cmds->lock);
+     xhci_trb_queue(xhci->cmds, inctx, 0, flags);
++    // MS7B86: make sure the TRB is in DRAM before the controller fetches it.
++    asm volatile("wbinvd" ::: "memory");
++    struct xhci_trb *trb = &xhci->cmds->ring[xhci->cmds->nidx - 1];
++    dprintf(1, "MS7B86 xHCI cmd queued: %p %08x %08x %08x %08x\n", trb
++            , trb->ptr_low, trb->ptr_high, trb->status, trb->control);
+     xhci_doorbell(xhci, 0, 0);
+     int rc = xhci_event_wait(xhci, xhci->cmds, 1000);
+     mutex_unlock(&xhci->cmds->lock);

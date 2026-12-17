@@ -1,0 +1,2 @@
+# COREBOOT CBFS ends before the 8 KiB MSI recovery-identification region.
+CONFIG_CBFS_LOCATION=0xffffe000
