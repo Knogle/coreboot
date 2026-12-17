@@ -1,0 +1,310 @@
+diff --git a/UefiPayloadPkg/UefiPayloadEntry/SerialRehearsal.c b/UefiPayloadPkg/UefiPayloadEntry/SerialRehearsal.c
+new file mode 100644
+index 0000000..09f167b
+--- /dev/null
++++ b/UefiPayloadPkg/UefiPayloadEntry/SerialRehearsal.c
+@@ -0,0 +1,219 @@
++/** @file
++  Lab-only COM1 transfer check for a single signed MS-7C02 FMP test vector.
++  No SPI access, capsule HOB, execution or dispatch of the received buffer.
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++**/
++
++#include <Uefi.h>
++#include <Library/BaseCryptLib.h>
++#include <Library/BaseLib.h>
++#include <Library/BaseMemoryLib.h>
++#include <Library/MemoryAllocationLib.h>
++#include <Library/Ms7c02Trace.h>
++#include "SerialRehearsal.h"
++
++#define FRAME_BYTES  1024
++#define TEST_BYTES   1024841U
++#define TSC_SECOND   3400000000ULL
++
++#define STX  0x02
++#define EOT  0x04
++#define ACK  0x06
++#define NAK  0x15
++#define CAN  0x18
++
++STATIC CONST UINT8  mTestDigest[32] = {
++  0xCD, 0x38, 0x54, 0xA4, 0x2A, 0xE5, 0xA6, 0x46,
++  0xC2, 0x42, 0x6F, 0x91, 0x94, 0xB6, 0xF0, 0x91,
++  0xDE, 0x4A, 0xB6, 0xBA, 0xAC, 0xFE, 0xF8, 0x0D,
++  0x1C, 0x18, 0x57, 0xD6, 0xB1, 0xDB, 0x9F, 0x74,
++};
++
++//
++// Poll against a fixed deadline. Neither the HPET nor UEFI services are ready.
++//
++STATIC
++BOOLEAN
++ReadByte (
++  IN UINT64  Deadline,
++  OUT UINT8  *Byte
++  )
++{
++  UINT8  Status;
++
++  while (AsmReadTsc () < Deadline) {
++    Status = IoRead8 (0x3FD);
++    if ((Status & 0x1E) != 0) {
++      return FALSE;
++    }
++
++    if ((Status & BIT0) != 0) {
++      *Byte = IoRead8 (0x3F8);
++      return TRUE;
++    }
++
++    CpuPause ();
++  }
++
++  return FALSE;
++}
++
++STATIC
++UINT16
++FrameCrc (
++  IN CONST UINT8  *Data
++  )
++{
++  UINT16  Crc;
++  UINTN   Index;
++  UINTN   Bit;
++
++  Crc = 0;
++  for (Index = 0; Index < FRAME_BYTES; Index++) {
++    Crc ^= (UINT16)Data[Index] << 8;
++    for (Bit = 0; Bit < 8; Bit++) {
++      Crc = (UINT16)((Crc << 1) ^ (((Crc & BIT15) != 0) ? 0x1021 : 0));
++    }
++  }
++
++  return Crc;
++}
++
++//
++// XMODEM-1K/CRC. A partial frame aborts the session. A complete frame with
++// a bad CRC can be retried. Repeated frames must match the last accepted one.
++//
++STATIC
++BOOLEAN
++ReceiveTest (
++  OUT UINT8  *Buffer
++  )
++{
++  UINT8   Frame[FRAME_BYTES + 4];
++  UINT8   Control;
++  UINT8   Next;
++  UINTN   Offset;
++  UINTN   Index;
++  UINTN   Retries;
++  UINT64  Stop;
++  UINT64  Deadline;
++
++  Next    = 1;
++  Offset  = 0;
++  Retries = 0;
++  Stop    = AsmReadTsc () + 240 * TSC_SECOND;
++  if (!Ms7Tx ('C')) {
++    return FALSE;
++  }
++
++  while (AsmReadTsc () < Stop) {
++    Deadline = MIN (Stop, AsmReadTsc () + 3 * TSC_SECOND);
++    if (!ReadByte (Deadline, &Control)) {
++      return FALSE;
++    }
++
++    if (Control == EOT) {
++      if (Offset != ALIGN_VALUE (TEST_BYTES, FRAME_BYTES)) {
++        return FALSE;
++      }
++
++      for (Index = TEST_BYTES; Index < Offset; Index++) {
++        if (Buffer[Index] != 0x1A) {
++          return FALSE;
++        }
++      }
++
++      return Ms7Tx (ACK);
++    }
++
++    if (Control != STX) {
++      return FALSE;
++    }
++
++    for (Index = 0; Index < sizeof (Frame); Index++) {
++      if (!ReadByte (Deadline, &Frame[Index])) {
++        return FALSE;
++      }
++    }
++
++    if (++Retries > 6) {
++      return FALSE;
++    }
++
++    if ((Frame[0] + Frame[1] != 255) ||
++        (FrameCrc (&Frame[2]) != ((Frame[FRAME_BYTES + 2] << 8) | Frame[FRAME_BYTES + 3]))) {
++      if (!Ms7Tx (NAK)) {
++        return FALSE;
++      }
++
++      continue;
++    }
++
++    if (Frame[0] == Next) {
++      if (Offset >= TEST_BYTES) {
++        return FALSE;
++      }
++
++      CopyMem (&Buffer[Offset], &Frame[2], FRAME_BYTES);
++      Offset += FRAME_BYTES;
++      Next++;
++      Retries = 0;
++    } else if ((Offset == 0) || (Frame[0] != (UINT8)(Next - 1)) ||
++               (CompareMem (&Buffer[Offset - FRAME_BYTES], &Frame[2], FRAME_BYTES) != 0)) {
++      return FALSE;
++    }
++
++    if (!Ms7Tx (ACK)) {
++      return FALSE;
++    }
++  }
++
++  return FALSE;
++}
++
++VOID
++SerialRehearsal (
++  VOID
++  )
++{
++  STATIC CONST CHAR8  Request[] = "MS7RX6!\r";
++  UINT8               Digest[32];
++  UINT8               *Buffer;
++  UINT8               Byte;
++  UINT64              Deadline;
++  UINTN               Index;
++  UINTN               Pages;
++  BOOLEAN             Match;
++
++  if ((IoRead8 (0x3FB) & BIT7) != 0) {
++    return;
++  }
++
++  MS7_TRACE ("rx.window", TEST_BYTES);
++  Deadline = AsmReadTsc () + 2 * TSC_SECOND;
++  for (Index = 0; Index < sizeof (Request) - 1; Index++) {
++    if (!ReadByte (Deadline, &Byte) || (Byte != (UINT8)Request[Index])) {
++      return;
++    }
++  }
++
++  Pages  = EFI_SIZE_TO_PAGES (ALIGN_VALUE (TEST_BYTES, FRAME_BYTES));
++  Buffer = AllocatePages (Pages);
++  Match  = FALSE;
++  if (Buffer != NULL) {
++    if (ReceiveTest (Buffer) && Sha256HashAll (Buffer, TEST_BYTES, Digest)) {
++      Match = (CompareMem (Digest, mTestDigest, sizeof (Digest)) == 0);
++    }
++
++    ZeroMem (Buffer, EFI_PAGES_TO_SIZE (Pages));
++    FreePages (Buffer, Pages);
++  }
++
++  if (!Match) {
++    Ms7Tx (CAN);
++    Ms7Tx (CAN);
++  }
++
++  MS7_TRACE ("rx.match", Match);
++}
+diff --git a/UefiPayloadPkg/UefiPayloadEntry/SerialRehearsal.h b/UefiPayloadPkg/UefiPayloadEntry/SerialRehearsal.h
+new file mode 100644
+index 0000000..b6a1981
+--- /dev/null
++++ b/UefiPayloadPkg/UefiPayloadEntry/SerialRehearsal.h
+@@ -0,0 +1,15 @@
++/** @file
++  MS-7C02 lab serial transfer rehearsal.
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++**/
++
++#ifndef MS7C02_SERIAL_REHEARSAL_H_
++#define MS7C02_SERIAL_REHEARSAL_H_
++
++VOID
++SerialRehearsal (
++  VOID
++  );
++
++#endif
+diff --git a/UefiPayloadPkg/UefiPayloadEntry/UefiPayloadEntry.c b/UefiPayloadPkg/UefiPayloadEntry/UefiPayloadEntry.c
+index 4b428e4..0874ca4 100644
+--- a/UefiPayloadPkg/UefiPayloadEntry/UefiPayloadEntry.c
++++ b/UefiPayloadPkg/UefiPayloadEntry/UefiPayloadEntry.c
+@@ -11,6 +11,7 @@
+ #include <Library/Ms7c02Trace.h>
+ #include <Library/BaseArchLibSupport.h>
+ #include "UefiPayloadEntry.h"
++#include "SerialRehearsal.h"
+
+ STATIC UINT32  mTopOfLowerUsableDram = 0;
+
+@@ -615,6 +616,7 @@ _ModuleEntryPoint (
+   // The library constructors might depend on serial port, so call it after serial port hob
+   ProcessLibraryConstructorList ();
+   MS7_TRACE ("entry.constructors", 1);
++  SerialRehearsal ();
+   DEBUG ((DEBUG_INFO, "sizeof(UINTN) = 0x%x\n", sizeof (UINTN)));
+   DEBUG ((DEBUG_INFO, "MemBase       = 0x%llx\n", (UINT64)MemBase));
+   DEBUG ((DEBUG_INFO, "HobMemBase    = 0x%llx\n", (UINT64)HobMemBase));
+diff --git a/UefiPayloadPkg/UefiPayloadEntry/UefiPayloadEntry.inf b/UefiPayloadPkg/UefiPayloadEntry/UefiPayloadEntry.inf
+index 55b8562..0843bc2 100644
+--- a/UefiPayloadPkg/UefiPayloadEntry/UefiPayloadEntry.inf
++++ b/UefiPayloadPkg/UefiPayloadEntry/UefiPayloadEntry.inf
+@@ -23,6 +23,8 @@
+
+ [Sources]
+   UefiPayloadEntry.c
++  SerialRehearsal.c
++  SerialRehearsal.h
+   LoadDxeCore.c
+   AcpiTable.c
+
+@@ -41,12 +43,14 @@
+   AArch64/DxeHandoff.c
+
+ [Packages]
++  CryptoPkg/CryptoPkg.dec
+   MdePkg/MdePkg.dec
+   MdeModulePkg/MdeModulePkg.dec
+   UefiCpuPkg/UefiCpuPkg.dec
+   UefiPayloadPkg/UefiPayloadPkg.dec
+
+ [LibraryClasses]
++  BaseCryptLib
+   BaseMemoryLib
+   DebugLib
+   BaseLib
+diff --git a/UefiPayloadPkg/UefiPayloadPkg.dsc b/UefiPayloadPkg/UefiPayloadPkg.dsc
+index 68e568d..710ca88 100644
+--- a/UefiPayloadPkg/UefiPayloadPkg.dsc
++++ b/UefiPayloadPkg/UefiPayloadPkg.dsc
+@@ -1141,7 +1141,10 @@
+       UefiPayloadPkg/UefiPayloadEntry/UefiPayloadEntry.inf
+     !endif
+   !else
+-    UefiPayloadPkg/UefiPayloadEntry/UefiPayloadEntry.inf
++    UefiPayloadPkg/UefiPayloadEntry/UefiPayloadEntry.inf {
++      <LibraryClasses>
++        BaseCryptLib|CryptoPkg/Library/BaseCryptLib/SecCryptLib.inf
++    }
+   !endif
+ !else
+   [Components.X64, Components.AARCH64]
