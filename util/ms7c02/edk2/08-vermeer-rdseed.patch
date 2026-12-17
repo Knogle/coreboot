@@ -1,0 +1,57 @@
+diff --git a/UefiCpuPkg/Library/MpInitLib/MpLib.c b/UefiCpuPkg/Library/MpInitLib/MpLib.c
+index 96e6b3e..e6db80a 100644
+--- a/UefiCpuPkg/Library/MpInitLib/MpLib.c
++++ b/UefiCpuPkg/Library/MpInitLib/MpLib.c
+@@ -476,6 +476,7 @@ STATIC CONST UINT32  mMapMsrs[] = {
+ typedef struct {
+   UINT64     Value[ARRAY_SIZE (mMapMsrs)];
+   BOOLEAN    Bit49;
++  UINT32     Features7;
+   BOOLEAN    Ready;
+ } MS7_MAP;
+
+@@ -498,6 +499,11 @@ SampleMap (
+     return;
+   }
+
++  // MS-7C02, Vermeer B2. With this firmware RDSEED never sets CF on
++  // any thread. Keep RDRAND and all other advertised features intact.
++  AsmMsrAnd64 (0xC0011002, ~((UINT64)BIT18));
++  AsmCpuidEx (7, 0, NULL, &mMap[Id].Features7, NULL, NULL);
++
+   // H.40 CCX replay, separate from the AP MTRR experiment.
+   if ((AsmReadMsr64 (0xFE) == 0x508) &&
+       (AsmReadMsr64 (0xC0010010) == 0x340000) &&
+@@ -524,11 +530,13 @@ ReportMap (
+   UINTN   Differences;
+   UINT32  Present;
+   UINT32  Bit49;
++  UINT32  RdSeed;
+   UINT64  Hash;
+
+   SampleMap ();
+   Present     = 0;
+   Bit49       = 0;
++  RdSeed      = 0;
+   Differences = 0;
+   Hash        = 0xCBF29CE484222325ULL;
+   for (Index = 0; Index < ARRAY_SIZE (mMapMsrs); Index++) {
+@@ -541,6 +549,10 @@ ReportMap (
+     }
+
+     Present |= 1U << Id;
++    if ((mMap[Id].Features7 & BIT18) != 0) {
++      RdSeed |= 1U << Id;
++    }
++
+     if (mMap[Id].Bit49) {
+       Bit49 |= 1U << Id;
+     }
+@@ -561,5 +573,7 @@ ReportMap (
+   MS7_TRACE ("mp.seen", LShiftU64 (Count, 32) | Present);
+   MS7_TRACE ("mp.map", Hash);
+   MS7_TRACE ("mp.bit49", Bit49);
++  MS7_TRACE ("mp.fn7", mMap[0].Features7);
++  MS7_TRACE ("mp.rdseed", RdSeed);
+   MS7_TRACE ("mp.diffs", Differences);
+ }
