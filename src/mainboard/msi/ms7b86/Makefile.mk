@@ -38,3 +38,5 @@ ramstage-y += ms7c02_power.c
 ramstage-y += update/monitor.c update/auth.c update/flash.c update/receive.c
 ramstage-generic-ccopts += -I$(top)/3rdparty/vboot/firmware/2lib/include
 endif
+
+ramstage-$(CONFIG_MS7C02_M2_SATA) += ms7c02_sata.c

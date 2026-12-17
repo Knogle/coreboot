@@ -12,6 +12,12 @@ config MS7C02_SERIAL_UPDATE
 	  MS-7C02 layout and a prebuilt fallback payload. See the board
 	  documentation for the required firmware inputs.
 
+config MS7C02_M2_SATA
+	bool "Route the MS-7C02 M.2 socket for SATA"
+	help
+	  Use the H.40 SATA lane assignment for the B450 Tomahawk Max II.
+	  Leave this disabled for the full-width PCIe M.2 configuration.
+
 config BOARD_SPECIFIC_OPTIONS
 	def_bool y
 	select BOARD_ROMSIZE_KB_16384

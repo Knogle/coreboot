@@ -134,7 +134,10 @@ struct dxio_engine {
 /* x16 slot as one port, or split (x8x8, x8x4x4, x4x4x4x4; the last from the
    B565D4-V1L port): indices 0..2 keep their meaning, 3..5 are the extra ports.
    The count is chosen at run time by vermeer_pcie_slot_mode(). */
-#define DXIO_MAX_ENGINES 6
+#define DXIO_SATA_ENGINES (CONFIG(MS7C02_M2_SATA) ? 2 : 0)
+#define DXIO_MAX_ENGINES (6 + DXIO_SATA_ENGINES)
+
+/* PCIe indices stay stable. SATA descriptors follow the last PCIe engine. */
 static unsigned int dxio_engines = 3;
 
 struct dxio_platform {
@@ -155,11 +158,16 @@ _Static_assert(offsetof(struct dxio_engine, mac) == 24, "DXIO MAC field");
 _Static_assert(offsetof(struct dxio_platform, engine) == 16, "DXIO platform header");
 _Static_assert(sizeof(struct dxio_platform) == 24 + 40 * DXIO_MAX_ENGINES, "DXIO platform wire size");
 
+static unsigned int dxio_engine_count(void)
+{
+	return dxio_engines + DXIO_SATA_ENGINES;
+}
+
 /* Wire size for the engines in use. The unused engines behind them are zero and
    supply the eight-byte zero tail. */
 static size_t dxio_platform_size(void)
 {
-	return 24 + 40 * dxio_engines;
+	return 24 + sizeof(struct dxio_engine) * dxio_engine_count();
 }
 
 /* 0: x16, 1: x8x8, 2: x8x4x4, 3: x4x4x4x4. The mainboard may read a setup option. */
@@ -325,7 +333,7 @@ bool vermeer_dxio_set_engine_speed(unsigned int index, unsigned int speed)
 	 * NVMe index 1). The chipset/Promontory engine stays at Gen3.
 	 */
 	if (!dxio_initialized || speed < 1 || speed > (index != 2 ? 4 : 3) ||
-	    platform->engines != dxio_engines ||
+	    platform->engines != dxio_engine_count() ||
 	    index >= dxio_engines)
 		return false;
 	const struct dxio_engine *engine = &platform->engine[index];
@@ -340,7 +348,7 @@ bool vermeer_dxio_set_engine_speed(unsigned int index, unsigned int speed)
 bool vermeer_dxio_set_chipset_speed(unsigned int speed)
 {
 	if (!dxio_initialized || speed < 1 || speed > 3 ||
-	    platform->engines != dxio_engines)
+	    platform->engines != dxio_engine_count())
 		return false;
 	for (size_t i = 0; i < dxio_engines; i++) {
 		const struct dxio_engine *engine = &platform->engine[i];
@@ -365,7 +373,7 @@ static void build_platform(void)
 		uint8_t first, last, group, devfn;
 	};
 	static const struct port fixed[] = {
-		{  0,  7, 7, PCI_DEVFN(1, 1) },
+		{  0, CONFIG(MS7C02_M2_SATA) ? 1 : 7, 7, PCI_DEVFN(1, 1) },
 		{  8, 11, 3, PCI_DEVFN(1, 3) },
 	};
 	static const struct port slot[4][4] = {
@@ -389,9 +397,9 @@ static void build_platform(void)
 		ports[dxio_engines++] = slot[mode][i];
 
 	memset(platform, 0, sizeof(*platform));
-	platform->engines = dxio_engines;
+	platform->engines = dxio_engine_count();
 	dxio_printk(BIOS_INFO, "Vermeer DXIO: graphics slot %s, %u engines\n",
-		    mode_name[mode], dxio_engines);
+		    mode_name[mode], platform->engines);
 	for (size_t i = 0; i < dxio_engines; i++) {
 		struct dxio_engine *engine = &platform->engine[i];
 		engine->type = 1;
@@ -438,6 +446,18 @@ static void build_platform(void)
 		dxio_printk(BIOS_INFO, "Vermeer DXIO: engine %zu lanes %u-%u devfn %02x reset %u\n",
 		       i, engine->start_lane, engine->end_lane, ports[i].devfn,
 		       engine->gpio_group);
+	}
+
+	/* MS-7C02 H.40 $A26 uses two independent long-channel SATA links. */
+	for (size_t i = dxio_engines; i < platform->engines; i++) {
+		struct dxio_engine *engine = &platform->engine[i];
+
+		engine->type = 3;
+		engine->reset_id = 1;
+		engine->gpio_group = 9;
+		engine->start_lane = 4 + i - dxio_engines;
+		engine->end_lane = engine->start_lane;
+		engine->misc = 2 << 4; /* Long channel */
 	}
 }
 
@@ -551,6 +571,10 @@ static bool configure_wrapper_base_policy(void)
 
 static bool shared_reset(uint32_t group, uint32_t deassert)
 {
+	/* No PCIe PERST action for the SATA group in the H.40 $A15 table. */
+	if (CONFIG(MS7C02_M2_SATA) && group == 9)
+		return deassert <= 1;
+
 	if ((group != 1 && group != 2 && group != 3 && group != 7 && group != 0 && group != 0x80) ||
 	    deassert > 1) {
 		dxio_printk(BIOS_ERR, "Vermeer DXIO: unsupported reset group %u action %u\n",
@@ -609,12 +633,14 @@ static bool fetch_platform(void)
 	if (!command(0x14, 0, (uintptr_t)platform, dxio_platform_size() / 4, 0, 0))
 		return false;
 	wbinvd();
-	if (platform->engines != dxio_engines) {
+	if (platform->engines != dxio_engine_count()) {
 		dxio_printk(BIOS_ERR, "Vermeer DXIO: invalid engine count %u\n", platform->engines);
 		return false;
 	}
 	for (size_t i = 0; i < dxio_engines; i++) {
 		const struct dxio_engine *engine = &platform->engine[i];
+		if (engine->type != 1)
+			return false;
 		dxio_printk(BIOS_INFO, "Vermeer DXIO: engine %zu BDF %02x MAC %08x link %08x state %u\n",
 		       i, engine->devfn, engine->mac, engine->link,
 		       (engine->training >> 8) & 0xff);
