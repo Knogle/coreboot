@@ -1,0 +1,150 @@
+diff --git a/UefiCpuPkg/Library/MpInitLib/DxeMpInitLib.inf b/UefiCpuPkg/Library/MpInitLib/DxeMpInitLib.inf
+index 143bcce..c0a65b4 100644
+--- a/UefiCpuPkg/Library/MpInitLib/DxeMpInitLib.inf
++++ b/UefiCpuPkg/Library/MpInitLib/DxeMpInitLib.inf
+@@ -54,6 +54,7 @@
+
+ [LibraryClasses]
+   BaseLib
++  IoLib
+   CpuLib
+   DebugAgentLib
+   HobLib
+diff --git a/UefiCpuPkg/Library/MpInitLib/MpLib.c b/UefiCpuPkg/Library/MpInitLib/MpLib.c
+index 3e2e7f4..96e6b3e 100644
+--- a/UefiCpuPkg/Library/MpInitLib/MpLib.c
++++ b/UefiCpuPkg/Library/MpInitLib/MpLib.c
+@@ -9,6 +9,7 @@
+ **/
+
+ #include "MpLib.h"
++#include <Library/Ms7c02Trace.h>
+ #include <Library/CcExitLib.h>
+ #include <Register/Amd/SevSnpMsr.h>
+ #include <Register/Amd/Ghcb.h>
+@@ -461,6 +462,108 @@ ApFuncEnableX2Apic (
+   SetApicMode (LOCAL_APIC_MODE_X2APIC);
+ }
+
++//
++// MS-7C02 MAX II, Vermeer B2. Sample the existing MP rendezvous without
++// a second dispatch. Only the BSP touches COM1 after the APs have finished.
++//
++STATIC CONST UINT32  mMapMsrs[] = {
++  0xC0010010, 0xFE, 0x250, 0x258, 0x259,
++  0x268, 0x269, 0x26A, 0x26B, 0x26C, 0x26D, 0x26E, 0x26F,
++  0x200, 0x201, 0x202, 0x203, 0x204, 0x205, 0x206, 0x207,
++  0x208, 0x209, 0x20A, 0x20B, 0x20C, 0x20D, 0x20E, 0x20F, 0x2FF
++};
++
++typedef struct {
++  UINT64     Value[ARRAY_SIZE (mMapMsrs)];
++  BOOLEAN    Bit49;
++  BOOLEAN    Ready;
++} MS7_MAP;
++
++STATIC MS7_MAP  mMap[32];
++
++STATIC
++VOID
++SampleMap (
++  VOID
++  )
++{
++  UINTN   Id;
++  UINTN   Index;
++  UINT32  Signature;
++
++  AsmCpuid (1, &Signature, NULL, NULL, NULL);
++  Id = GetInitialApicId ();
++  if ((Signature != 0xA20F12) || (Id >= ARRAY_SIZE (mMap)) ||
++      ((AsmReadMsr64 (0xFE) & 0x1FF) != 0x108)) {
++    return;
++  }
++
++  // H.40 CCX replay, separate from the AP MTRR experiment.
++  if ((AsmReadMsr64 (0xFE) == 0x508) &&
++      (AsmReadMsr64 (0xC0010010) == 0x340000) &&
++      (AsmReadMsr64 (0x2FF) == 0xC00)) {
++    AsmMsrOr64 (0xC0011023, BIT49);
++  }
++
++  for (Index = 0; Index < ARRAY_SIZE (mMapMsrs); Index++) {
++    mMap[Id].Value[Index] = AsmReadMsr64 (mMapMsrs[Index]);
++  }
++
++  mMap[Id].Bit49 = (AsmReadMsr64 (0xC0011023) & BIT49) != 0;
++  mMap[Id].Ready = TRUE;
++}
++
++STATIC
++VOID
++ReportMap (
++  IN UINTN  Count
++  )
++{
++  UINTN   Id;
++  UINTN   Index;
++  UINTN   Differences;
++  UINT32  Present;
++  UINT32  Bit49;
++  UINT64  Hash;
++
++  SampleMap ();
++  Present     = 0;
++  Bit49       = 0;
++  Differences = 0;
++  Hash        = 0xCBF29CE484222325ULL;
++  for (Index = 0; Index < ARRAY_SIZE (mMapMsrs); Index++) {
++    Hash = (Hash ^ mMap[0].Value[Index]) * 0x100000001B3ULL;
++  }
++
++  for (Id = 0; Id < ARRAY_SIZE (mMap); Id++) {
++    if (!mMap[Id].Ready) {
++      continue;
++    }
++
++    Present |= 1U << Id;
++    if (mMap[Id].Bit49) {
++      Bit49 |= 1U << Id;
++    }
++
++    for (Index = 0; Index < ARRAY_SIZE (mMapMsrs); Index++) {
++      if (mMap[Id].Value[Index] != mMap[0].Value[Index]) {
++        if (Differences < 4) {
++          MS7_TRACE ("mp.which", LShiftU64 (Id, 32) | mMapMsrs[Index]);
++          MS7_TRACE ("mp.bsp", mMap[0].Value[Index]);
++          MS7_TRACE ("mp.ap", mMap[Id].Value[Index]);
++        }
++
++        Differences++;
++      }
++    }
++  }
++
++  MS7_TRACE ("mp.seen", LShiftU64 (Count, 32) | Present);
++  MS7_TRACE ("mp.map", Hash);
++  MS7_TRACE ("mp.bit49", Bit49);
++  MS7_TRACE ("mp.diffs", Differences);
++}
++
+ /**
+   Do sync on APs.
+
+@@ -487,6 +590,7 @@ ApInitializeSync (
+   // Sync BSP's MTRR table to AP
+   //
+   MtrrSetAllMtrrs (&CpuMpData->MtrrTable);
++  SampleMap ();
+ }
+
+ /**
+@@ -2465,6 +2569,8 @@ MpInitLibInitialize (
+     }
+   }
+
++  ReportMap (CpuMpData->CpuCount);
++
+   if (CpuMpData->MicrocodePatchRegionSize != 0) {
+     //
+     // Dump the microcode revision for each core.
