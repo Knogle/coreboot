@@ -173,6 +173,13 @@ config VERMEER_NBIO_IOAPIC
 	help
 	  Needed in ACPI mode: the DSDT _PRT routes PCIe INTx to GSI 24 and up.
 
+config VERMEER_NBIF_STOCK
+	bool "Program NBIF/IOHC/SION/IOAGR registers to their stock values"
+	default n
+	help
+	  Values from a real stock boot (nbif_stock_table.h). Targets the I/O-die
+	  devices behind the internal bridges that cannot DMA under coreboot.
+
 config VERMEER_CPU_EXTRAS
 	bool "CPU extras: CPPC frequencies and checks, IOMMU report (cpu_extras.c)"
 	default n
