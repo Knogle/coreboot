@@ -5,6 +5,7 @@
 import argparse
 import hashlib
 from pathlib import Path
+import subprocess
 
 
 BANK = 1 << 24
@@ -35,10 +36,7 @@ def slot_image(path, digest):
     return (data[:HEADER].ljust(SECTOR, b"\xff") + data[HEADER:]).ljust(SLOT, b"\xff")
 
 
-def fallback_image(upper, backup):
-    # Both hashes identify an upper bank with two erased update slots.
-    if hashlib.sha256(upper).hexdigest() not in (PORTABLE_SHA, UPPER_SHA):
-        raise ValueError("Expected a verified empty-slot upper bank from reproduce.sh")
+def factory_bank(backup):
     if hashlib.sha256(backup).hexdigest() == H40_UPDATE_SHA:
         raise ValueError("Use the board's H.40 flash readback, not the MSI update file")
 
@@ -54,7 +52,28 @@ def fallback_image(upper, backup):
                 not bank.startswith(b"$MS1E7C02AMSH40$", 0xffe7d8) or
                 hashlib.sha256(bank[0x20000:0x20100]).hexdigest() != efs):
             raise ValueError(f"Expected MS-7C02 H.40 firmware in bank {index}")
-    return backup[:BANK] + upper
+    return backup[:BANK]
+
+
+def check_build(tool, path, upper):
+    # The monitor uses absolute flash addresses. Check the actual data
+    # positions, including CBFS metadata, against update/update.h.
+    cbfs = 0x931000
+    listing = subprocess.check_output(
+        [tool, path, "print", "-r", "COREBOOT", "-k"], text=True)
+    entries = {}
+    for line in listing.splitlines()[1:]:
+        name, offset, kind, header, size, _ = line.split("\t")
+        entries[name] = (kind, cbfs + int(offset, 0) + int(header, 0), int(size, 0))
+    for stage in ("romstage", "ramstage", "payload"):
+        if f"fallback/{stage}" not in entries:
+            raise ValueError(f"Missing fallback/{stage}")
+    for slot, start in (("a", 0x1b00000), ("b", 0x1d10000)):
+        pos = start - BANK
+        if entries.get(f"fallback/update-{slot}") != ("raw", pos, SLOT):
+            raise ValueError(f"Incorrect location or size of update slot {slot}")
+        if upper[pos:pos + SLOT] != b"\xff" * SLOT:
+            raise ValueError(f"Update slot {slot} is not empty")
 
 
 def reference_image(upper, backup, capsules):
@@ -85,10 +104,12 @@ def reference_image(upper, backup, capsules):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("upper", type=Path, help="16 MiB upper.rom from reproduce.sh")
-    parser.add_argument("backup", type=Path, help="32 MiB board readback (V36/V37 or factory H.40)")
+    parser.add_argument("upper", type=Path, help="16 MiB upper bank")
+    parser.add_argument("backup", type=Path, help="32 MiB V36, V37 or H.40 flash readback")
     parser.add_argument("output", type=Path, help="new 32 MiB file")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--from-build", type=Path, metavar="CBFSTOOL",
+                      help="check the current build with cbfstool and use the H.40 lower bank")
     mode.add_argument("--fallback-only", action="store_true",
                       help="keep the H.40 lower bank and boot the V7 fallback with empty slots")
     mode.add_argument("--capsules", nargs=2, type=Path, metavar=("V32", "V31"))
@@ -96,13 +117,18 @@ def main():
     try:
         upper = read_file(args.upper, BANK)
         backup = read_file(args.backup, 2 * BANK)
-        if args.fallback_only:
-            image = fallback_image(upper, backup)
+        if args.from_build:
+            check_build(args.from_build, args.upper, upper)
+            image = factory_bank(backup) + upper
+        elif args.fallback_only:
+            if hashlib.sha256(upper).hexdigest() not in (PORTABLE_SHA, UPPER_SHA):
+                raise ValueError("Expected a verified empty-slot upper bank from reproduce.sh")
+            image = factory_bank(backup) + upper
         else:
             image = reference_image(upper, backup, args.capsules)
         with args.output.open("xb") as out:
             out.write(image)
-    except (OSError, ValueError) as err:
+    except (OSError, ValueError, subprocess.CalledProcessError) as err:
         parser.error(str(err))
     print(hashlib.sha256(image).hexdigest(), args.output)
 
