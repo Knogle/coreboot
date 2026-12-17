@@ -10,6 +10,12 @@
 #include <superio/nuvoton/common/nuvoton.h>
 #include <superio/nuvoton/nct6796d/nct6796d.h>
 
+#include <option.h>
+#include <pc80/mc146818rtc.h>
+#if CONFIG(USE_OPTION_TABLE)
+#include "option_table.h"
+#endif
+
 #include "ezdebug.h"
 
 /* NCT6797D at 0x4e; UART A is JCOM1 */
@@ -76,12 +82,36 @@ void bootblock_mainboard_early_init(void)
 	post_code(0xc3);
 }
 
+/*
+ * Setup menu store (cmos.layout, bank 0 0x60..0x7a). An all-zero area has a valid
+ * checksum, so a zero-filled CMOS passed as "valid" and every option read 0: SVM,
+ * IOMMU and boost off, log level 0, RAM profile Stock (2026-11-06 01:20 boot). Load
+ * cmos.default unless the schema byte says the area was written by this layout.
+ */
+#define SETUP_SCHEMA 3
+
+static void setup_store_check(void)
+{
+#if CONFIG(USE_OPTION_TABLE)
+	const unsigned int schema = get_uint_option("setup_schema", 0);
+
+	if (schema == SETUP_SCHEMA && cmos_lb_cks_valid())
+		return;
+	cmos_write(cmos_read(LB_CKS_LOC + 1) ^ 0xff, LB_CKS_LOC + 1);
+	sanitize_cmos();
+	printk(BIOS_NOTICE, "Setup: option store had schema %u, loaded defaults -> schema %u, "
+	       "checksum %s\n", schema, get_uint_option("setup_schema", 0),
+	       cmos_lb_cks_valid() ? "valid" : "INVALID");
+#endif
+}
+
 void bootblock_mainboard_init(void)
 {
 	post_code(0xc4);
 	/* HW monitor at the stock bases; 16-byte windows leave 0xb00 to the FCH SMBus. */
 	lpc_set_wideio_range(0x0a20, 16);
 	lpc_set_wideio_range(0x0a30, 16);
+	setup_store_check();
 	ez_debug_leds(EZ_STAGE_CONSOLE);
 	ms7b86_print_previous_post_codes();
 	/* Check whether the assumed LED bank actually accepts GPIO writes. */

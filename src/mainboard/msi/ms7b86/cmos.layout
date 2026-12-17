@@ -1,0 +1,155 @@
+## SPDX-License-Identifier: GPL-2.0-only
+
+# Shared by coreboot option accessors and the EDK2 setup menu.
+
+entries
+
+0	416	r	0	reserved_memory
+416	8	h	0	setup_schema
+424	2	e	1	power_on_after_fail
+426	1	e	2	svm
+427	1	e	2	iommu
+428	1	e	2	core_perf_boost
+429	1	e	2	c_states
+430	1	e	2	cpu_core_c6
+431	1	e	2	restore_defaults
+432	1	e	2	pbo_enable
+433	1	e	2	ram_retry
+434	1	e	2	resizable_bar
+435	1	e	2	pcie_aspm
+436	2	e	3	cpu_performance_limit
+438	2	e	7	pcie_slot_mode
+440	4	e	4	ram_profile
+444	4	e	5	debug_level
+448	4	h	0	ram_retry_count
+452	4	h	0	pbo_scalar
+456	8	h	0	pbo_ppt_w
+464	8	h	0	pbo_tdc_a
+472	8	h	0	pbo_edc_a
+480	8	h	0	pbo_tctl_c
+488	8	h	0	pbo_co_negative
+496	16	h	0	dram_mv
+512	8	e	6	ram_tryit
+520	16	h	0	ram_soc_mv
+536	8	h	0	ram_tcl
+544	8	h	0	ram_trcdrd
+552	8	h	0	ram_trcdwr
+560	8	h	0	ram_trp
+568	8	h	0	ram_tras
+576	8	h	0	ram_trc
+584	8	h	0	ram_trrds
+592	8	h	0	ram_trrdl
+600	8	h	0	ram_tfaw
+608	8	h	0	ram_twtrs
+616	8	h	0	ram_twtrl
+624	8	h	0	ram_twr
+632	16	h	0	ram_trcpage
+648	8	h	0	ram_tcwl
+656	8	h	0	ram_trtp
+664	8	h	0	ram_tcke
+672	16	h	0	ram_trfc
+688	16	h	0	ram_trfc2
+704	16	h	0	ram_trfc4
+720	8	h	0	ram_trdrdscl
+728	8	h	0	ram_twrwrscl
+736	8	h	0	ram_trdrdsc
+744	8	h	0	ram_trdrdsd
+752	8	h	0	ram_trdrddd
+760	8	h	0	ram_twrwrsc
+768	8	h	0	ram_twrwrsd
+776	8	h	0	ram_twrwrdd
+784	8	h	0	ram_trdwr
+792	8	h	0	ram_twrrd
+800	8	h	0	ram_cmd2t
+808	8	h	0	ram_gear_down_mode
+816	8	h	0	ram_power_down_enable
+824	8	h	0	ram_addrcmdsetup
+832	8	h	0	ram_csodtsetup
+840	8	h	0	ram_ckesetup
+848	8	h	0	ram_clkdrvstren
+856	8	h	0	ram_addrcmddrvstren
+864	8	h	0	ram_csodtdrvstren
+872	8	h	0	ram_ckedrvstren
+880	8	h	0	ram_procodt
+888	8	h	0	ram_rttnom
+896	8	h	0	ram_rttwr
+904	8	h	0	ram_rttpark
+912	8	h	0	ram_clock
+920	8	h	0	ram_fclk
+928	16	h	0	ram_vddp_mv
+944	1	e	2	ram_fast_boot
+945	1	e	2	cpu_smt_off
+946	2	e	8	ram_uclk
+948	1	e	2	above_4g
+949	1	e	2	skip_boot_wait
+950	1	e	2	fast_boot
+951	1	r	0	reserved_fast
+952	16	h	0	ram_vddg_mv
+968	16	r	0	reserved_spare
+984	16	h	0	check_sum
+1000	24	r	0	amd_reserved
+
+enumerations
+
+1	0	Off
+1	1	On
+1	2	Previous
+2	0	Disable
+2	1	Enable
+3	0	Full OS control
+3	1	P1 and lower
+3	2	P2 and lower
+4	0	Stock
+4	1	Saved DDR4-3733
+4	2	Manual
+4	3	Keep current
+4	4	Try It preset
+5	0	Emergency
+5	1	Alert
+5	2	Critical
+5	3	Error
+5	4	Warning
+5	5	Notice
+5	6	Info
+5	7	Debug
+5	8	Spew
+6	0	Keep saved value
+6	1	DDR4-2400 14-16-16-16, 1360 mV
+6	2	DDR4-2400 16-16-16-16, 1360 mV
+6	3	DDR4-2400 17-17-17-17, 1360 mV
+6	4	DDR4-2666 14-16-16-16, 1360 mV
+6	5	DDR4-2666 16-18-18-18, 1360 mV
+6	6	DDR4-2666 18-20-20-20, 1360 mV
+6	7	DDR4-2800 16-18-18-18, 1360 mV
+6	8	DDR4-2800 18-18-18-18, 1360 mV
+6	9	DDR4-2934 14-16-16-16, 1360 mV
+6	10	DDR4-2934 16-18-18-18, 1360 mV
+6	11	DDR4-2934 18-20-20-20, 1360 mV
+6	12	DDR4-3066 16-18-18-18, 1360 mV
+6	13	DDR4-3066 18-18-18-18, 1360 mV
+6	14	DDR4-3200 14-14-14-14, 1360 mV
+6	15	DDR4-3200 16-18-18-18, 1360 mV
+6	16	DDR4-3200 18-20-20-20, 1360 mV
+6	17	DDR4-3334 16-18-18-18, 1360 mV
+6	18	DDR4-3334 18-20-20-20, 1360 mV
+6	19	DDR4-3466 16-18-18-18, 1400 mV
+6	20	DDR4-3466 18-20-20-20, 1400 mV
+6	21	DDR4-3600 16-18-18-18, 1400 mV
+6	22	DDR4-3600 18-20-20-20, 1400 mV
+6	23	DDR4-3734 18-20-20-20, 1400 mV
+6	24	DDR4-3734 20-22-22-22, 1400 mV
+6	25	DDR4-3866 18-20-20-20, 1450 mV
+6	26	DDR4-3866 20-22-22-22, 1450 mV
+6	27	DDR4-4000 18-22-22-22, 1450 mV
+6	28	DDR4-4000 20-22-22-22, 1450 mV
+7	0	x16
+7	1	x8x8
+7	2	x8x4x4
+7	3	x4x4x4x4
+8	0	Keep
+8	1	UCLK = MEMCLK / 2
+8	2	UCLK = MEMCLK
+
+checksums
+
+checksum 416 983 984
