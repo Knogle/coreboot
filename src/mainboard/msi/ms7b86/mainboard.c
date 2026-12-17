@@ -1,15 +1,31 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 
 #include <amdblocks/acpi.h>
+#include <amdblocks/memmap.h>
 #include <bootstate.h>
 #include <amdblocks/amd_pci_util.h>
 #include <commonlib/helpers.h>
 #include <device/device.h>
 #include <device/mmio.h>
 #include <console/console.h>
+#include <cpu/amd/mtrr.h>
 #include <types.h>
 
 #include "ezdebug.h"
+
+#if CONFIG(MS7C02_SERIAL_UPDATE)
+uintptr_t mainboard_usable_ram_top(void)
+{
+	uintptr_t usable_top = get_top_of_mem_below_4gb();
+
+	if (CONFIG_SMM_TSEG_SIZE)
+		usable_top = ALIGN_DOWN(usable_top - CONFIG_SMM_TSEG_SIZE,
+					CONFIG_SMM_TSEG_SIZE);
+
+	return usable_top;
+}
+
+#endif
 
 /*
  * FCH IRQ routing. The FCH's own UARTs and I2C controllers are not used on this
