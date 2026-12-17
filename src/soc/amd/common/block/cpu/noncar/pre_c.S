@@ -8,6 +8,10 @@
 
 .section .init, "ax", @progbits
 
+#ifdef AMD_NONCAR_MAINBOARD_HOOKS
+#include <mainboard/noncar.inc>
+#endif
+
 .global bootblock_resume_entry
 bootblock_resume_entry:
 	post_code(POSTCODE_BOOTBLOCK_RESUME_ENTRY)
@@ -28,6 +32,10 @@ bootblock_resume_entry:
 .global bootblock_pre_c_entry
 bootblock_pre_c_entry:
 	post_code(POSTCODE_BOOTBLOCK_PRE_C_ENTRY)
+
+#ifdef AMD_NONCAR_MAINBOARD_HOOKS
+	mainboard_pre_c_entry
+#endif
 
 	/*
 	 * Configure the default memory type to cachable. This code runs from RAM and
@@ -79,6 +87,10 @@ bootblock_pre_c_entry:
 	rdmsr
 	and	$(~0x0cff), %ax
 	wrmsr
+
+#ifdef AMD_NONCAR_MAINBOARD_HOOKS
+	mainboard_pre_c_done
+#endif
 
 	/* Align the stack for call to bootblock_c_entry(). */
 	and	$0xfffffff0, %esp
