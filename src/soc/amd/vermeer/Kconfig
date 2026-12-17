@@ -150,6 +150,24 @@ config VERMEER_PCIE_MAX_SPEED
 	  Leave the port type bits unchanged. Only the chipset uses the
 	  Promontory link type.
 
+config VERMEER_FCH_IRQ_STOCK
+	bool "Apply stock FCH legacy-interrupt settings and dump the PIT/HPET/IRQ-router state"
+	default n
+	help
+	  Experiment: PIT IRQ0 never reaches the 8259. See fch_irq_stock.c.
+
+config VERMEER_FCH_STOCK_VALUES
+	bool "Write stock FCH PM/SMI/misc values one by one with IRQ probes"
+	default n
+	help
+	  Experiment for the missing maskable interrupts. See fch_stock.c.
+
+config VERMEER_PCI_STOCK_VALUES
+	bool "Write stock IOMMU/LPC/DF PCI config values one by one with IRQ probes"
+	default n
+	help
+	  Experiment for the missing maskable interrupts. See pci_stock.c.
+
 config VERMEER_PSP_SMU_BARS
 	bool "Program the PSP/SMU MMIO BARs and PSP_ADDR MSR like stock PEI"
 	default n
