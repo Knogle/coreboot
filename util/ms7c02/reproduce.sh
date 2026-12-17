@@ -27,12 +27,29 @@ verify() {
 }
 
 verify 47e536fd5dde7756979b24865313986138b826c20075697876a4dcd931df8d0d "$vendor"
-verify 7618c3b3f6691dd2e9c8f90a85d86eb33ae2258bb99b765b46fe57faa77cd062 "$fallback"
+# EDK2 records workspace paths. Keep the two build profiles separate.
+case $(sha256sum < "$fallback" | cut -d' ' -f1) in
+7618c3b3f6691dd2e9c8f90a85d86eb33ae2258bb99b765b46fe57faa77cd062)
+	profile=reference
+	raw=663ab0658c3eebd3b59dd9ac27404dc4a2f80a1d0c9fcf17efbe47d426c24978
+	upper=b1a3f0c2fbd21455884dfd7d1874eb4afadb2506f2058012462ca5f06cf22426
+	;;
+8141f5f359ec1d1d87ddb299abf307ac302ad8d5bf234e92063ce2d690422410)
+	profile=portable
+	raw=6ffc1c87151c77863bca63a58c0a5ffdd49ef6db80f7f6667469f8ad8129e284
+	upper=d8ad7fe24a75b9e1da8a530c97bf6065223a9eb05c72597e75a38b7e9c901203
+	;;
+*)
+	echo 'Unknown V7 payload. Check the EDK2 workspace and toolchain.' >&2
+	exit 1
+	;;
+esac
 
 # genbuild_h.sh takes the date, revision and tree from HEAD. The original
 # measurements used the GitLab commit with local changes applied on top.
 mkdir "$out"
 printf 'source=%s\nmetadata=%s\nvboot=%s\n' "$head" "$base" "$vb" > "$out/revisions"
+echo "profile=$profile" >> "$out/revisions"
 git clone -q --local --no-hardlinks --no-checkout "$root" "$out/work"
 cd "$out/work"
 if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
@@ -48,7 +65,7 @@ export CCACHE_DISABLE=1
 opts=(XGCCPATH="$sdk/" UPDATED_SUBMODULES=1 KERNELVERSION=)
 make "${opts[@]}" defconfig KBUILD_DEFCONFIG=configs/config.msi_ms7c02
 make -j"${JOBS:-16}" "${opts[@]}"
-verify 663ab0658c3eebd3b59dd9ac27404dc4a2f80a1d0c9fcf17efbe47d426c24978 build/coreboot.rom
+verify "$raw" build/coreboot.rom
 
 # cbfstool offsets are relative to the COREBOOT region in the upper bank.
 python3 -c 'import sys; sys.stdout.buffer.write(b"\xff" * 0x200000)' > "$out/empty"
@@ -57,4 +74,5 @@ for slot in a:0x1cf000 b:0x3df000; do
 	build/cbfstool "$out/upper.rom" add -r COREBOOT -n "fallback/update-${slot%:*}" \
 		-t raw -b "${slot#*:}" -f "$out/empty"
 done
-verify b1a3f0c2fbd21455884dfd7d1874eb4afadb2506f2058012462ca5f06cf22426 "$out/upper.rom"
+verify "$upper" "$out/upper.rom"
+echo "Verified $profile upper bank (16 MiB only)"
