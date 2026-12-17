@@ -11,6 +11,11 @@
 
 uint32_t smn_read32(uint32_t reg)
 {
+	/* Avoid ECAM while Vermeer DXIO changes routing. */
+	if (CONFIG(SOC_AMD_VERMEER)) {
+		pci_io_write_config32(PCI_DEV(0, 0, 0), SMN_INDEX_ADDR, reg);
+		return pci_io_read_config32(PCI_DEV(0, 0, 0), SMN_DATA_ADDR);
+	}
 	pci_write_config32(SOC_GNB_DEV, SMN_INDEX_ADDR, reg);
 	return pci_read_config32(SOC_GNB_DEV, SMN_DATA_ADDR);
 }
@@ -22,6 +27,11 @@ uint64_t smn_read64(uint32_t reg)
 
 void smn_write32(uint32_t reg, uint32_t val)
 {
+	if (CONFIG(SOC_AMD_VERMEER)) {
+		pci_io_write_config32(PCI_DEV(0, 0, 0), SMN_INDEX_ADDR, reg);
+		pci_io_write_config32(PCI_DEV(0, 0, 0), SMN_DATA_ADDR, val);
+		return;
+	}
 	pci_write_config32(SOC_GNB_DEV, SMN_INDEX_ADDR, reg);
 	pci_write_config32(SOC_GNB_DEV, SMN_DATA_ADDR, val);
 }
