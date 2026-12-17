@@ -290,6 +290,7 @@ LT1000 <libretrend/lt1000.md>
 :maxdepth: 1
 
 MS-7707 <msi/ms7707/ms7707.md>
+B450 TOMAHAWK MAX II (MS-7C02) <msi/ms7c02/ms7c02.md>
 MS-7D98 <msi/ms7d98/ms7d98.md>
 ```
 
