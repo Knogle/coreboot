@@ -260,6 +260,11 @@ config VERMEER_CPPC_PCC
 	  is what lets Linux amd_pstate run in shared-memory mode on the 5950X,
 	  which reports no MSR CPPC. Logs "Vermeer PCC:".
 
+config VERMEER_SMBIOS_DIMMS
+	bool "SMBIOS type 17 DIMM inventory from the APOB SPD copies"
+	default n
+	select DRAM_SUPPORT_DDR4
+
 config VERMEER_TEST_NO_HIGH_RAM
 	bool "Test: do not report DRAM above 4 GiB"
 	default n

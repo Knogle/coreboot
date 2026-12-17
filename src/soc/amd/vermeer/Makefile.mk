@@ -27,6 +27,7 @@ ramstage-y	+= root_complex.c
 ramstage-y	+= usb.c
 ramstage-y	+= pcie_hide.c
 ramstage-$(CONFIG_VERMEER_CPU_EXTRAS) += cpu_extras.c
+ramstage-$(CONFIG_VERMEER_SMBIOS_DIMMS) += smbios_dimm.c
 ramstage-$(CONFIG_VERMEER_CPPC_PCC) += cppc_pcc.c
 ramstage-$(CONFIG_VERMEER_SMI_TRACE) += smi_selftest.c
 ramstage-y	+= apic_ext.c
