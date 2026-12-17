@@ -13,6 +13,7 @@ all_x86-y	+= uart.c
 bootblock-y	+= early_fch.c
 bootblock-y	+= espi_util.c
 
+ramstage-y	+= acpi.c
 ramstage-y	+= ccx.c
 ramstage-y	+= ap_stub.S
 ramstage-y	+= cpu.c
@@ -26,6 +27,7 @@ ramstage-y	+= root_complex.c
 ramstage-y	+= usb.c
 ramstage-y	+= pcie_hide.c
 ramstage-$(CONFIG_VERMEER_CPU_EXTRAS) += cpu_extras.c
+ramstage-$(CONFIG_VERMEER_CPPC_PCC) += cppc_pcc.c
 ramstage-$(CONFIG_VERMEER_SMI_TRACE) += smi_selftest.c
 ramstage-y	+= apic_ext.c
 

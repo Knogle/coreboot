@@ -200,6 +200,14 @@ config VERMEER_ACPI_CPPC
 	depends on VERMEER_CPU_EXTRAS
 	select SOC_AMD_COMMON_BLOCK_ACPI_CPPC
 
+config VERMEER_SMU_POWERPLAY
+	bool "Import the stock PowerPlay table into the SMU (0x05/0x10/0x06)"
+	default y if VERMEER_CPPC_PCC
+	help
+	  Sends the board's stock SmuV11DxeVMR PowerPlay table (limits, current
+	  scales, sorted APIC IDs) and a PM table address, as stock DXE does
+	  between its two 0x23 messages. The SMU's CPPC service needs it.
+
 config VERMEER_IOHC_SMI_ENABLE
 	bool "Set root complex 00:00.0 config 0x4c like stock FchSmmInit (00800010)"
 	default y
@@ -239,6 +247,18 @@ config VERMEER_SMI_TRACE
 	  Each SMI that reaches the SMM C handler increments CMOS bank 2 byte
 	  0xe0 and records the APMC byte (0xe1) and SMI source (0xe2). Ramstage
 	  fires one no-op SMI before the payload and logs "Vermeer SMI test:".
+
+config VERMEER_CPPC_PCC
+	bool "Publish CPPC through the SMU PCC mailbox, like stock 1.J5"
+	default n
+	depends on !VERMEER_ACPI_CPPC
+	select ACPI_PCCT
+	help
+	  Registers a 64 KiB shared buffer with the SMU (message 0x16), checks one
+	  doorbell read for every CPU and, only if that works, publishes a PCCT and a
+	  PCC based revision 3 _CPC in every processor object (stock layout). This
+	  is what lets Linux amd_pstate run in shared-memory mode on the 5950X,
+	  which reports no MSR CPPC. Logs "Vermeer PCC:".
 
 config VERMEER_TEST_NO_HIGH_RAM
 	bool "Test: do not report DRAM above 4 GiB"
