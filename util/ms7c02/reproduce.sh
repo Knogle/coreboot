@@ -70,14 +70,11 @@ opts=(XGCCPATH="$sdk/" UPDATED_SUBMODULES=1 KERNELVERSION=)
 if [[ -d $vendor ]]; then
 	mkdir blobs
 	cp "$vendor"/{amdfw,MSI_ID,MSI_TOP}.bin blobs/
-	# Check the staged regions independently of the local manifest.
-	verify 18df894aae6c19fd4d084bb1c87251f5786538fe422c6b341c27ce5225fce81c blobs/amdfw.bin
-	verify 50f5100b0689e82e16ad50a27f0ec56aa5b980b22501ca13d0aa74ebb56a8343 blobs/MSI_ID.bin
-	verify 404ea2f573a026aa0a1db36a31f26349edbe3789b2a1f81dbfcf94478b46a148 blobs/MSI_TOP.bin
+	python3 -I "$root/util/ms7c02/extract-blobs.py" --check blobs
 	opts+=(VERMEER_VENDOR_IMAGE=blobs)
 else
 	cp "$vendor" E7B86AMS.1J5
-	verify 47e536fd5dde7756979b24865313986138b826c20075697876a4dcd931df8d0d E7B86AMS.1J5
+	python3 -I "$root/util/ms7c02/extract-blobs.py" --check E7B86AMS.1J5
 fi
 make "${opts[@]}" defconfig KBUILD_DEFCONFIG=configs/config.msi_ms7c02
 make -j"${JOBS:-16}" "${opts[@]}"

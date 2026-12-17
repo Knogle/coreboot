@@ -24,8 +24,25 @@ REGIONS = {
     "MSI_ID.bin": (0x90f000, 0x1000),
     "MSI_TOP.bin": (0xffe000, 0x2000),
 }
+# Pin the three build inputs independently of the generated manifest.
+REGION_HASHES = {
+    "amdfw.bin": "18df894aae6c19fd4d084bb1c87251f5786538fe422c6b341c27ce5225fce81c",
+    "MSI_ID.bin": "50f5100b0689e82e16ad50a27f0ec56aa5b980b22501ca13d0aa74ebb56a8343",
+    "MSI_TOP.bin": "404ea2f573a026aa0a1db36a31f26349edbe3789b2a1f81dbfcf94478b46a148",
+}
 APCB_OFFSET = 0x5e4000  # MS-7B86 updatable APCB, see apcb_edit.h
 APCB_SIZE = 0x1000
+
+
+def check_inputs(path):
+    if path.is_dir():
+        for name, digest in REGION_HASHES.items():
+            source = path / name
+            if (not source.is_file() or source.stat().st_size != REGIONS[name][1] or
+                    hashlib.sha256(source.read_bytes()).hexdigest() != digest):
+                raise ValueError(f"{source}: missing or incorrect 1.J5 firmware region")
+    elif hashlib.sha256(read_rom(path)).hexdigest() != DONOR_SHA256:
+        raise ValueError(f"{path}: expected the unmodified E7B86AMS.1J5 donor")
 
 
 def read_rom(path):
@@ -99,11 +116,19 @@ def extract(rom, saved):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("donor", type=Path, help="7B86v1J5.zip or raw E7B86AMS.1J5 file")
-    parser.add_argument("output", type=Path, help="new directory outside the source tree")
+    parser.add_argument("--check", action="store_true", help="verify the build inputs only")
+    parser.add_argument("donor", type=Path, help="7B86v1J5.zip, E7B86AMS.1J5 or blob directory")
+    parser.add_argument("output", type=Path, nargs="?", help="new extraction directory")
     parser.add_argument("--saved-rom", type=Path, help="optional MS-7B86 1.J5 profile dump")
     args = parser.parse_args()
     try:
+        if args.check:
+            if args.output or args.saved_rom:
+                parser.error("--check takes only a firmware directory or raw donor")
+            check_inputs(args.donor)
+            return
+        if not args.output:
+            parser.error("supply a new output directory")
         saved = read_rom(args.saved_rom) if args.saved_rom else None
         blobs = extract(read_donor(args.donor), saved)
         args.output.mkdir(mode=0o700)
