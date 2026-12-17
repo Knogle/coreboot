@@ -12,6 +12,9 @@
 #include <cpu/cpu.h>
 #include <cpu/x86/msr.h>
 #include <cpu/x86/smm.h>
+#if CONFIG(VERMEER_RELEASE_APS)
+#include <soc/cpu.h>
+#endif
 #include <types.h>
 
 /* AP MTRRs will be synced to the BSP in the SIPI vector so set them up before MP init. */
@@ -94,6 +97,10 @@ const struct mp_ops amd_mp_ops_with_smm = {
 	.pre_mp_init = pre_mp_init,
 	.get_cpu_count = get_cpu_count,
 	.get_smm_info = get_smm_info,
+#if CONFIG(VERMEER_RELEASE_APS)
+	/* Zen 3 APs are released through the SMU and sent to the SIPI vector, no INIT */
+	.start_aps = vermeer_start_aps,
+#endif
 	.per_cpu_smm_trigger = smm_relocation_handler,
 	.post_mp_init = post_mp_init,
 };
