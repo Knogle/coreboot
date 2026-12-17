@@ -1,0 +1,68 @@
+diff --git a/MdeModulePkg/Universal/Console/TerminalDxe/TerminalConIn.c b/MdeModulePkg/Universal/Console/TerminalDxe/TerminalConIn.c
+index 1437c78..81c5c2d 100644
+--- a/MdeModulePkg/Universal/Console/TerminalDxe/TerminalConIn.c
++++ b/MdeModulePkg/Universal/Console/TerminalDxe/TerminalConIn.c
+@@ -30,10 +30,18 @@ ReadKeyStrokeWorker (
+   OUT EFI_KEY_DATA  *KeyData
+   )
+ {
++  EFI_TPL  OldTpl;
++
+   if (KeyData == NULL) {
+     return EFI_INVALID_PARAMETER;
+   }
+
++  // Loaders can call ReadKeyStroke with periodic interrupts masked.
++  // Serialize with the regular input timer at its own notification TPL.
++  OldTpl = gBS->RaiseTPL (TPL_NOTIFY);
++  TerminalConInTimerHandler (NULL, TerminalDevice);
++  gBS->RestoreTPL (OldTpl);
++
+   KeyData->KeyState.KeyShiftState  = 0;
+   KeyData->KeyState.KeyToggleState = 0;
+
+diff --git a/MdeModulePkg/Universal/Disk/PartitionDxe/Gpt.c b/MdeModulePkg/Universal/Disk/PartitionDxe/Gpt.c
+index 890f650..a3d7ebb 100644
+--- a/MdeModulePkg/Universal/Disk/PartitionDxe/Gpt.c
++++ b/MdeModulePkg/Universal/Disk/PartitionDxe/Gpt.c
+@@ -18,6 +18,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ **/
+
+ #include "Partition.h"
++#include <Library/Ms7c02Trace.h>
+
+ /**
+   Install child handles if the Handle supports GPT partition structure.
+@@ -226,6 +227,8 @@ PartitionInstallGptChildHandles (
+   // If we got this far the GPT layout of the disk is valid and we should return true
+   //
+   GptValidStatus = EFI_SUCCESS;
++  MS7_TRACE ("gpt.last", BlockIo->Media->LastBlock);
++  MS7_TRACE ("gpt.blocksize", BlockSize);
+
+   //
+   // Create child device handles
+@@ -265,6 +268,11 @@ PartitionInstallGptChildHandles (
+     }
+
+     CopyMem (&PartitionInfo.Info.Gpt, Entry, sizeof (EFI_PARTITION_ENTRY));
++    MS7_TRACE ("gpt.index", HdDev.PartitionNumber);
++    MS7_TRACE ("gpt.type1", Entry->PartitionTypeGUID.Data1);
++    MS7_TRACE ("gpt.esp", PartitionInfo.System);
++    MS7_TRACE ("gpt.start", HdDev.PartitionStart);
++    MS7_TRACE ("gpt.sectors", HdDev.PartitionSize);
+
+     DEBUG ((DEBUG_INFO, " Index : %d\n", (UINT32)Index));
+     DEBUG ((DEBUG_INFO, " Start LBA : %lx\n", (UINT64)HdDev.PartitionStart));
+diff --git a/MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf b/MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
+index d0b3d87..caec28b 100644
+--- a/MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
++++ b/MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
+@@ -51,6 +51,7 @@
+
+
+ [LibraryClasses]
++  IoLib
+   DevicePathLib
+   GptLib
+   UefiBootServicesTableLib
