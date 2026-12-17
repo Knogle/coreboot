@@ -4,7 +4,11 @@ ifeq ($(CONFIG_SOC_AMD_OPENSIL),y)
 
 ifeq ($(CONFIG_SOC_AMD_OPENSIL_STUB),y)
 
+ifeq ($(CONFIG_SOC_AMD_VERMEER),y)
+subdirs-y += vermeer
+else
 subdirs-y += stub
+endif
 
 else # CONFIG_SOC_AMD_OPENSIL_STUB
 

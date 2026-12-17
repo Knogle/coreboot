@@ -16,6 +16,7 @@ bootblock-y	+= espi_util.c
 ramstage-y	+= acpi.c
 ramstage-y	+= ccx.c
 ramstage-y	+= ap_stub.S
+ramstage-y	+= chip.c
 ramstage-y	+= cpu.c
 ramstage-$(CONFIG_VERMEER_NATIVE_DXIO) += dxio.c
 ramstage-y	+= fch.c
