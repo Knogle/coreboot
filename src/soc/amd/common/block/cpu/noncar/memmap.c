@@ -16,6 +16,11 @@ struct memmap_early_dram {
 	uint32_t size;
 };
 
+uintptr_t __weak mainboard_usable_ram_top(void)
+{
+	return cbmem_top();
+}
+
 void memmap_stash_early_dram_usage(void)
 {
 	struct memmap_early_dram *e;
@@ -39,10 +44,10 @@ static const struct memmap_early_dram *memmap_get_early_dram_usage(void)
 	return e;
 }
 
-/* report SoC memory map up to cbmem_top */
+/* Report low DRAM up to the usable memory limit. */
 void read_lower_soc_memmap_resources(struct device *dev, unsigned long *idx)
 {
-	const uint32_t mem_usable = cbmem_top();
+	const uint32_t mem_usable = mainboard_usable_ram_top();
 	const struct memmap_early_dram *e = memmap_get_early_dram_usage();
 	const uintptr_t early_reserved_dram_start = e->base;
 	const uintptr_t early_reserved_dram_end = e->base + e->size;
@@ -64,7 +69,7 @@ void read_lower_soc_memmap_resources(struct device *dev, unsigned long *idx)
 
 	/*
 	 * top of DRAM consumed early - low top usable RAM
-	 * cbmem_top() accounts for low UMA and TSEG if they are used.
+	 * The usable limit accounts for UMA and TSEG even with a low CBMEM arena.
 	 */
 	ram_from_to(dev, (*idx)++, early_reserved_dram_end, mem_usable);
 }
@@ -76,7 +81,7 @@ void smm_region(uintptr_t *start, size_t *size)
 	if (CONFIG(PLATFORM_USES_FSP2_0)) {
 		fsp_get_smm_region(start, size);
 	} else {
-		*start = cbmem_top();
+		*start = mainboard_usable_ram_top();
 		*size = CONFIG_SMM_TSEG_SIZE;
 	}
 

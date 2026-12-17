@@ -5,7 +5,7 @@
 #include <cpu/amd/mtrr.h>
 #include <vendorcode/amd/opensil/opensil.h>
 
-uintptr_t cbmem_top_chipset(void)
+uintptr_t __weak cbmem_top_chipset(void)
 {
 	printk(BIOS_DEBUG, "TOM1: 0x%x\n", get_top_of_mem_below_4gb());
 	uintptr_t top_mem = opensil_get_low_usable_dram_address();

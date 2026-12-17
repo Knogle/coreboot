@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 
+#include <amdblocks/memmap.h>
 #include <bootstate.h>
-#include <cbmem.h>
 #include <cpu/amd/mtrr.h>
 #include <string.h>
 #include <vendorcode/amd/opensil/opensil.h>
@@ -27,7 +27,7 @@ void amd_opensil_add_memmap(struct device *dev, unsigned long *idx)
 	void *hole_info = NULL;
 
 	/* Account for UMA and TSEG */
-	const uint32_t mem_usable = cbmem_top();
+	const uint32_t mem_usable = mainboard_usable_ram_top();
 	const uint32_t top_mem = ALIGN_DOWN(get_top_of_mem_below_4gb(), 1 * MiB);
 	if (mem_usable != top_mem)
 		reserved_ram_from_to(dev, (*idx)++, mem_usable, top_mem);

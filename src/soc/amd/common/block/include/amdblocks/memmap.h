@@ -11,6 +11,9 @@ DECLARE_REGION(early_reserved_dram)
 
 void memmap_stash_early_dram_usage(void);
 
+/* May differ from cbmem_top() when a platform uses a low CBMEM arena. */
+uintptr_t mainboard_usable_ram_top(void);
+
 /* report SoC memory map up to cbmem_top */
 void read_lower_soc_memmap_resources(struct device *dev, unsigned long *idx);
 
