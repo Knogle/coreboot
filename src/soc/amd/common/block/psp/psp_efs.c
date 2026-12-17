@@ -25,7 +25,8 @@ bool read_efs_spi_settings(uint8_t *mode, uint8_t *speed)
 			*mode = efs->spi_readmode_f17_mod_00_2f;
 			*speed = efs->spi_fastspeed_f17_mod_00_2f;
 			ret = true;
-		} else if (CONFIG(SOC_AMD_CEZANNE) || CONFIG(SOC_AMD_MENDOCINO)) {
+		} else if (CONFIG(SOC_AMD_CEZANNE) || CONFIG(SOC_AMD_MENDOCINO) ||
+			   CONFIG(SOC_AMD_VERMEER)) {
 			*mode = efs->spi_readmode_f17_mod_30_3f;
 			*speed = efs->spi_fastspeed_f17_mod_30_3f;
 			ret = true;
