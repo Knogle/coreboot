@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from zipfile import ZipFile
 
 
 def run(tool, *args, error=None):
@@ -27,10 +28,23 @@ def check(args, work):
     run(extract, args.donor, blobs)
     subprocess.run(["sha256sum", "--check", "SHA256SUMS"], cwd=blobs, check=True)
     run(extract, args.donor, blobs, error="File exists")
-    run(extract, args.donor, work / "same", "--saved-rom", args.donor, error="identical")
+    raw = args.donor
+    if raw.suffix.lower() == ".zip":
+        with ZipFile(raw) as source:
+            raw = work / "E7B86AMS.1J5"
+            raw.write_bytes(source.read("7B86v1J5/E7B86AMS.1J5"))
+        copy = work / "from-rom"
+        run(extract, raw, copy)
+        for path in blobs.iterdir():
+            if path.read_bytes() != (copy / path.name).read_bytes():
+                raise ValueError(f"Archive differs from raw extraction for {path.name}")
+        corrupt = work / "bad.zip"
+        corrupt.write_bytes(b"bad")
+        run(extract, corrupt, work / "rejected-zip", error="SHA-256 mismatch")
+    run(extract, args.donor, work / "same", "--saved-rom", raw, error="identical")
     run(extract, args.backup, work / "wrong", error="16 MiB")
     bad = work / "bad.rom"
-    donor = bytearray(args.donor.read_bytes())
+    donor = bytearray(raw.read_bytes())
     donor[0x5e4080] ^= 1
     bad.write_bytes(donor)
     run(extract, bad, work / "changed", error="SHA-256 mismatch")
@@ -53,7 +67,7 @@ def check(args, work):
     bad.write_bytes(backup[bank:] + backup[:bank])
     rejected = work / "rejected.rom"
     run(assemble, args.upper, bad, rejected, fallback, error="bank 0")
-    run(assemble, args.donor, args.backup, rejected, fallback, error="upper bank")
+    run(assemble, raw, args.backup, rejected, fallback, error="upper bank")
     if rejected.exists():
         raise ValueError("Rejected inputs left an image")
 

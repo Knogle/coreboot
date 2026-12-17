@@ -4,15 +4,18 @@
 
 import argparse
 import hashlib
+from io import BytesIO
 from pathlib import Path
 import struct
 import sys
+from zipfile import ZipFile
 
 # Use the same AMD directory and microcode readers as the firmware build.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src/soc/amd/vermeer"))
 from extract_microcode import amdfw, extract as microcode
 
 
+ARCHIVE_SHA256 = "31d1c263bbf86de8ca82993a2446a121eeba5cbe20c7a8a94588a268488f9af8"
 DONOR_SHA256 = "47e536fd5dde7756979b24865313986138b826c20075697876a4dcd931df8d0d"
 # Keep the firmware directories and their targets at the original offsets.
 # The two identification regions match the board's FMAP.
@@ -29,6 +32,18 @@ def read_rom(path):
     if not path.is_file() or path.stat().st_size != 16 << 20:
         raise ValueError(f"{path}: expected a raw 16 MiB MS-7B86 1.J5 image")
     return path.read_bytes()
+
+
+def read_donor(path):
+    if path.suffix.lower() != ".zip":
+        return read_rom(path)
+    if not path.is_file() or path.stat().st_size > 16 << 20:
+        raise ValueError(f"{path}: expected the MSI 7B86v1J5.zip archive")
+    archive = path.read_bytes()
+    if hashlib.sha256(archive).hexdigest() != ARCHIVE_SHA256:
+        raise ValueError("Expected the original 7B86v1J5.zip (SHA-256 mismatch)")
+    with ZipFile(BytesIO(archive)) as source:
+        return source.read("7B86v1J5/E7B86AMS.1J5")
 
 
 def region(rom, name):
@@ -84,13 +99,13 @@ def extract(rom, saved):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("donor", type=Path, help="raw E7B86AMS.1J5 file")
+    parser.add_argument("donor", type=Path, help="7B86v1J5.zip or raw E7B86AMS.1J5 file")
     parser.add_argument("output", type=Path, help="new directory outside the source tree")
     parser.add_argument("--saved-rom", type=Path, help="optional MS-7B86 1.J5 profile dump")
     args = parser.parse_args()
     try:
         saved = read_rom(args.saved_rom) if args.saved_rom else None
-        blobs = extract(read_rom(args.donor), saved)
+        blobs = extract(read_donor(args.donor), saved)
         args.output.mkdir(mode=0o700)
         manifest = []
         for name, data in blobs.items():
