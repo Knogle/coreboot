@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 
-/* Replace only the hardware PCI access boundary. The SMN and IOHC code under
+/* Replace only the hardware PCI access boundary. The SMN, IOHC and Data Fabric code under
  * test still selects the BDF, issues the index/data transactions and masks BARs.
  */
-#ifndef TEST_TURIN_MOCK_PCI_H
-#define TEST_TURIN_MOCK_PCI_H
+#ifndef TEST_AMD_MOCK_PCI_H
+#define TEST_AMD_MOCK_PCI_H
 
 #define ARCH_I386_PCI_OPS_H
 #include <device/pci_type.h>

@@ -2,5 +2,6 @@
 
 subdirs-y += amd
 subdirs-y += amd/turin_poc
+subdirs-y += amd/vermeer
 subdirs-y += amd/common/psp
 subdirs-y += amd/common

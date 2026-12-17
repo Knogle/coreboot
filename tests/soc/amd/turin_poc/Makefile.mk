@@ -55,7 +55,7 @@ turin-io-test-srcs += src/soc/amd/turin_poc/domain.c
 turin-io-test-srcs += src/device/device_util.c tests/stubs/die.c
 turin-io-test-cflags += -Isrc/soc/amd/turin_poc/include
 turin-io-test-cflags += -Isrc/soc/amd/common/block/include
-turin-io-test-cflags += -include tests/soc/amd/turin_poc/include/mock-pci.h
+turin-io-test-cflags += -include tests/soc/amd/include/mock-pci.h
 turin-io-test-config += CONFIG_MAX_SOCKET=2 CONFIG_ECAM_MMCONF_BUS_NUMBER=512
 turin-io-test-config += CONFIG_ECAM_MMCONF_LENGTH=0x20000000
 turin-io-test-mocks += resource_range_idx

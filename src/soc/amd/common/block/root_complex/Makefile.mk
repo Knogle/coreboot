@@ -1,6 +1,9 @@
 ## SPDX-License-Identifier: GPL-2.0-only
 ifeq ($(CONFIG_SOC_AMD_COMMON_BLOCK_ROOT_COMPLEX),y)
 
+ramstage-$(CONFIG_SOC_AMD_COMMON_BLOCK_IOHC_CZN) += iohc_czn.c
+smm-$(CONFIG_SOC_AMD_COMMON_BLOCK_IOHC_CZN) += iohc_czn.c
+
 ramstage-y += ioapic.c
 ramstage-y += non_pci_resources.c
 ramstage-y += root_complex.c

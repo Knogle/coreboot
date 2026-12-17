@@ -6,3 +6,10 @@ config SOC_AMD_COMMON_BLOCK_ROOT_COMPLEX
 	help
 	  Select this option to add AMD common root complex support code
 	  to the build.
+
+config SOC_AMD_COMMON_BLOCK_IOHC_CZN
+	bool
+	depends on SOC_AMD_COMMON_BLOCK_ROOT_COMPLEX
+	help
+	  Use the non-PCI MMIO register layout shared by the Cezanne
+	  and Vermeer I/O hubs.
