@@ -231,6 +231,15 @@ config VERMEER_FCH_SMITRIG_STOCK
 	  Clears SMITRIG0 bits 0..27 (reset value leaves them set, including the
 	  PSP SMI trigger) and sets EOS, before coreboot's first SMI.
 
+config VERMEER_SMI_TRACE
+	bool "Trace software SMIs (CMOS bank 2 0xe0-0xe2 + ramstage self-test)"
+	default y
+	depends on HAVE_SMI_HANDLER
+	help
+	  Each SMI that reaches the SMM C handler increments CMOS bank 2 byte
+	  0xe0 and records the APMC byte (0xe1) and SMI source (0xe2). Ramstage
+	  fires one no-op SMI before the payload and logs "Vermeer SMI test:".
+
 config VERMEER_TEST_NO_HIGH_RAM
 	bool "Test: do not report DRAM above 4 GiB"
 	default n

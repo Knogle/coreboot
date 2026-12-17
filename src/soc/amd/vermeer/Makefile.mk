@@ -26,10 +26,12 @@ ramstage-y	+= root_complex.c
 ramstage-y	+= usb.c
 ramstage-y	+= pcie_hide.c
 ramstage-$(CONFIG_VERMEER_CPU_EXTRAS) += cpu_extras.c
+ramstage-$(CONFIG_VERMEER_SMI_TRACE) += smi_selftest.c
 ramstage-y	+= apic_ext.c
 
 smm-y		+= gpio.c
 smm-y		+= root_complex.c
+smm-y		+= smihandler.c
 smm-$(CONFIG_DEBUG_SMI) += uart.c
 
 CPPFLAGS_common += -I$(src)/soc/amd/vermeer/include
