@@ -1,0 +1,291 @@
+diff --git a/MdeModulePkg/Bus/Ata/AtaBusDxe/AtaBus.c b/MdeModulePkg/Bus/Ata/AtaBusDxe/AtaBus.c
+index 5dafb1b..a72ce64 100644
+--- a/MdeModulePkg/Bus/Ata/AtaBusDxe/AtaBus.c
++++ b/MdeModulePkg/Bus/Ata/AtaBusDxe/AtaBus.c
+@@ -1093,7 +1093,33 @@ BlockIoReadWrite (
+   //
+   // Invoke low level AtaDevice Access Routine.
+   //
+-  Status = AccessAtaDevice (AtaDevice, Buffer, Lba, NumberOfBlocks, IsWrite, Token);
++  {
++    STATIC UINTN  Reads;
++    STATIC UINTN  Writes;
++    BOOLEAN       Sample;
++
++    Sample = FALSE;
++    if (AtaDevice->Port == 4) {
++      if (IsWrite) {
++        Writes++;
++        if ((Writes <= 8) || ((Writes & (Writes - 1)) == 0)) {
++          MS7_TRACE ("win.write", Writes);
++          Sample = TRUE;
++        }
++      } else {
++        Reads++;
++        if ((Reads <= 4) || ((Reads & (Reads - 1)) == 0) || ((Reads % 1024) == 0)) {
++          MS7_TRACE ("win.read", Reads);
++          Sample = TRUE;
++        }
++      }
++    }
++
++    Status = AccessAtaDevice (AtaDevice, Buffer, Lba, NumberOfBlocks, IsWrite, Token);
++    if (Sample || EFI_ERROR (Status)) {
++      MS7_TRACE ("win.io", Status);
++    }
++  }
+
+   gBS->RestoreTPL (OldTpl);
+
+diff --git a/MdeModulePkg/Core/Dxe/DxeMain.h b/MdeModulePkg/Core/Dxe/DxeMain.h
+index eef90c6..22864ed 100644
+--- a/MdeModulePkg/Core/Dxe/DxeMain.h
++++ b/MdeModulePkg/Core/Dxe/DxeMain.h
+@@ -11,6 +11,14 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+
+ #include <PiDxe.h>
+
++extern BOOLEAN  gMs7Application;
++
++VOID
++Ms7Progress (
++  IN CONST CHAR8  *Name,
++  IN UINTN        Value
++  );
++
+ #include <Protocol/LoadedImage.h>
+ #include <Protocol/GuidedSectionExtraction.h>
+ #include <Protocol/DevicePath.h>
+diff --git a/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c b/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
+index d60e98b..8b1eecd 100644
+--- a/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
++++ b/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
+@@ -9,6 +9,19 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ #include "DxeMain.h"
+ #include <Library/Ms7c02Trace.h>
+
++BOOLEAN  gMs7Application;
++
++VOID
++Ms7Progress (
++  IN CONST CHAR8  *Name,
++  IN UINTN        Value
++  )
++{
++  if (gMs7Application) {
++    Ms7Trace (Name, Value);
++  }
++}
++
+ //
+ // DXE Core Global Variables for Protocols from PEI
+ //
+diff --git a/MdeModulePkg/Core/Dxe/Event/Event.c b/MdeModulePkg/Core/Dxe/Event/Event.c
+index 555ee4c..1dfc192 100644
+--- a/MdeModulePkg/Core/Dxe/Event/Event.c
++++ b/MdeModulePkg/Core/Dxe/Event/Event.c
+@@ -660,6 +660,17 @@ CoreWaitForEvent (
+   EFI_STATUS  Status;
+   UINTN       Index;
+
++  {
++    STATIC UINTN  Count;
++
++    if (gMs7Application) {
++      Count++;
++      if ((Count < 5) || ((Count & (Count - 1)) == 0)) {
++        Ms7Progress ("V30 wait=", NumberOfEvents);
++      }
++    }
++  }
++
+   //
+   // Can only WaitForEvent at TPL_APPLICATION
+   //
+diff --git a/MdeModulePkg/Core/Dxe/Image/Image.c b/MdeModulePkg/Core/Dxe/Image/Image.c
+index b6c11e4..6126b3e 100644
+--- a/MdeModulePkg/Core/Dxe/Image/Image.c
++++ b/MdeModulePkg/Core/Dxe/Image/Image.c
+@@ -1622,6 +1622,12 @@ CoreStartImage (
+     return EFI_INVALID_PARAMETER;
+   }
+
++  if (Image->Info.ImageCodeType == EfiLoaderCode) {
++    gMs7Application = TRUE;
++    Ms7Progress ("V30 app.size=", Image->Info.ImageSize);
++    Ms7Progress ("V30 app.begin=", (UINTN)Image->Info.ImageBase);
++  }
++
+   if (EFI_ERROR (Image->LoadImageStatus)) {
+     return Image->LoadImageStatus;
+   }
+diff --git a/MdeModulePkg/Core/Dxe/Mem/Page.c b/MdeModulePkg/Core/Dxe/Mem/Page.c
+index 394f7a2..a953905 100644
+--- a/MdeModulePkg/Core/Dxe/Mem/Page.c
++++ b/MdeModulePkg/Core/Dxe/Mem/Page.c
+@@ -1405,6 +1405,14 @@ CoreAllocatePages (
+   EFI_STATUS  Status;
+   BOOLEAN     NeedGuard;
+
++  if (gMs7Application) {
++    STATIC UINTN  Requests;
++    Requests++;
++    if ((Requests <= 8) || ((Requests & (Requests - 1)) == 0)) {
++      Ms7Progress ("V31 alloc=", Requests);
++    }
++  }
++
+   NeedGuard = IsPageTypeToGuard (MemoryType, Type) && !mOnGuarding;
+   Status    = CoreInternalAllocatePages (
+                 Type,
+@@ -1866,6 +1874,17 @@ CoreGetMemoryMap (
+   //
+   // Make sure the parameters are valid
+   //
++  {
++    STATIC UINTN  Count;
++
++    if (gMs7Application) {
++      Count++;
++      if ((Count <= 32) || ((Count & (Count - 1)) == 0)) {
++        Ms7Progress ("V30 map=", Count);
++      }
++    }
++  }
++
+   if (MemoryMapSize == NULL) {
+     return EFI_INVALID_PARAMETER;
+   }
+@@ -2328,6 +2347,12 @@ Done:
+   CoreReleaseGcdMemoryLock ();
+
+   *MemoryMapSize = BufferSize;
++  {
++    STATIC UINTN  Calls;
++    if (gMs7Application && (++Calls <= 32)) {
++      Ms7Progress ("V31 map.status=", Status);
++    }
++  }
+
+   DEBUG_CODE (
+     DumpGuardedMemoryBitmap ();
+diff --git a/MdeModulePkg/Core/Dxe/Misc/Stall.c b/MdeModulePkg/Core/Dxe/Misc/Stall.c
+index 43a272a..2b51056 100644
+--- a/MdeModulePkg/Core/Dxe/Misc/Stall.c
++++ b/MdeModulePkg/Core/Dxe/Misc/Stall.c
+@@ -54,6 +54,18 @@ CoreStall (
+   UINT32  Remainder;
+   UINTN   Index;
+
++  STATIC UINTN  Count;
++  BOOLEAN       Sample;
++
++  Sample = FALSE;
++  if (gMs7Application) {
++    Count++;
++    Sample = (Count <= 24) || ((Count & (Count - 1)) == 0);
++    if (Sample) {
++      Ms7Progress ("V31 stall.us=", Microseconds);
++    }
++  }
++
+   if (gMetronome == NULL) {
+     return EFI_NOT_AVAILABLE_YET;
+   }
+@@ -105,5 +117,9 @@ CoreStall (
+     CoreInternalWaitForTick (Counter);
+   }
+
++  if (Sample) {
++    Ms7Progress ("V31 stall.done=", Count);
++  }
++
+   return EFI_SUCCESS;
+ }
+diff --git a/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.c b/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.c
+index 4d68676..162a397 100644
+--- a/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.c
++++ b/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.c
+@@ -204,6 +204,11 @@ TimerInterruptHandler (
+   OriginalTPL = NestedInterruptRaiseTPL ();
+   mLapicTicks++;
+
++  // Observe the existing timer interrupt. Do not schedule another event.
++  if ((mLapicTicks & 0xff) == 0) {
++    MS7_TRACE ("win.tick", mLapicTicks);
++  }
++
+   SendApicEoi ();
+
+   if (mTimerNotifyFunction != NULL) {
+@@ -538,7 +543,9 @@ TimerDriverInitialize (
+     return Status;
+   }
+
+-  mPitSelected = TryPit ();
++  // Use the ordinary local APIC timer on the MS-7C02 BSP.
++  // Keep the earlier PIT path available if the hardware is not xAPIC.
++  mPitSelected = (GetApicMode () != LOCAL_APIC_MODE_XAPIC) && TryPit ();
+   MS7_TRACE ("pit.selected", mPitSelected);
+   if (!mPitSelected) {
+     Status = TimerDriverSetTimerPeriod (&mTimer, DEFAULT_TIMER_TICK_DURATION);
+diff --git a/PcAtChipsetPkg/PcatRealTimeClockRuntimeDxe/PcRtcEntry.c b/PcAtChipsetPkg/PcatRealTimeClockRuntimeDxe/PcRtcEntry.c
+index 3261bcc..cfdedc3 100644
+--- a/PcAtChipsetPkg/PcatRealTimeClockRuntimeDxe/PcRtcEntry.c
++++ b/PcAtChipsetPkg/PcatRealTimeClockRuntimeDxe/PcRtcEntry.c
+@@ -9,6 +9,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+
+ #include <Library/DxeServicesTableLib.h>
+ #include "PcRtc.h"
++#include <Library/Ms7c02Trace.h>
+
+ PC_RTC_MODULE_GLOBALS  mModuleGlobal;
+
+@@ -42,7 +43,21 @@ PcRtcEfiGetTime (
+   OUT EFI_TIME_CAPABILITIES  *Capabilities  OPTIONAL
+   )
+ {
+-  return PcRtcGetTime (Time, Capabilities, &mModuleGlobal);
++  EFI_STATUS    Status;
++  STATIC UINTN  Requests;
++  BOOLEAN       Sample;
++
++  Sample = !EfiAtRuntime () && (Requests < 32);
++  if (Sample) {
++    MS7_TRACE ("rtc.begin", ++Requests);
++  }
++
++  Status = PcRtcGetTime (Time, Capabilities, &mModuleGlobal);
++  if (Sample) {
++    MS7_TRACE ("rtc.done", Status);
++  }
++
++  return Status;
+ }
+
+ /**
+diff --git a/UefiCpuPkg/Library/CpuExceptionHandlerLib/DxeException.c b/UefiCpuPkg/Library/CpuExceptionHandlerLib/DxeException.c
+index adb7a49..b7c5ba8 100644
+--- a/UefiCpuPkg/Library/CpuExceptionHandlerLib/DxeException.c
++++ b/UefiCpuPkg/Library/CpuExceptionHandlerLib/DxeException.c
+@@ -8,6 +8,7 @@
+
+ #include <PiDxe.h>
+ #include "CpuExceptionCommon.h"
++#include <Library/Ms7c02Trace.h>
+ #include <Library/DebugLib.h>
+ #include <Library/MemoryAllocationLib.h>
+ #include <Library/UefiBootServicesTableLib.h>
+@@ -39,5 +40,12 @@ CommonExceptionHandler (
+   IN EFI_SYSTEM_CONTEXT  SystemContext
+   )
+ {
++  if ((UINTN)ExceptionType < 32) {
++    STATIC UINTN  Exceptions;
++    if (Exceptions++ < 8) {
++      MS7_TRACE ("win.exception", ExceptionType);
++    }
++  }
++
+   CommonExceptionHandlerWorker (ExceptionType, SystemContext, &mExceptionHandlerData);
+ }
