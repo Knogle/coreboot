@@ -1,0 +1,1111 @@
+diff --git a/MdeModulePkg/Bus/Ata/AtaAtapiPassThru/AhciMode.c b/MdeModulePkg/Bus/Ata/AtaAtapiPassThru/AhciMode.c
+index 49abe4b..3a018f4 100644
+--- a/MdeModulePkg/Bus/Ata/AtaAtapiPassThru/AhciMode.c
++++ b/MdeModulePkg/Bus/Ata/AtaAtapiPassThru/AhciMode.c
+@@ -8,6 +8,7 @@
+ **/
+
+ #include "AtaAtapiPassThru.h"
++#include <Library/Ms7c02Trace.h>
+
+ /**
+   Read AHCI Operation register.
+@@ -2871,6 +2872,10 @@ AhciModeInitialization (
+   UINT32                            Capability;
+   UINT8                             MaxPortNumber;
+   UINT32                            PortImplementBitMap;
++  UINTN                             Segment;
++  UINTN                             Bus;
++  UINTN                             Device;
++  UINTN                             Function;
+
+   EFI_AHCI_REGISTERS  *AhciRegisters;
+
+@@ -2892,7 +2897,13 @@ AhciModeInitialization (
+   PciIo   = Instance->PciIo;
+   IdeInit = Instance->IdeControllerInit;
+
++  Status = PciIo->GetLocation (PciIo, &Segment, &Bus, &Device, &Function);
++  if (!EFI_ERROR (Status)) {
++    MS7_TRACE ("ahci.bdf", (Segment << 16) | (Bus << 8) | (Device << 3) | Function);
++  }
++
+   Status = AhciReset (PciIo, EFI_AHCI_BUS_RESET_TIMEOUT);
++  MS7_TRACE ("ahci.reset", Status);
+
+   if (EFI_ERROR (Status)) {
+     return EFI_DEVICE_ERROR;
+@@ -2942,9 +2953,11 @@ AhciModeInitialization (
+   // It indicates which ports that the HBA supports are available for software to use.
+   //
+   PortImplementBitMap = AhciReadReg (PciIo, EFI_AHCI_PI_OFFSET);
++  MS7_TRACE ("ahci.pi", PortImplementBitMap);
+
+   AhciRegisters = &Instance->AhciRegisters;
+   Status        = AhciCreateTransferDescriptor (PciIo, AhciRegisters);
++  MS7_TRACE ("ahci.dma", Status);
+
+   if (EFI_ERROR (Status)) {
+     return EFI_OUT_OF_RESOURCES;
+@@ -2963,6 +2976,7 @@ AhciModeInitialization (
+         return EFI_SUCCESS;
+       }
+
++      MS7_TRACE ("ahci.port", Port);
+       IdeInit->NotifyPhase (IdeInit, EfiIdeBeforeChannelEnumeration, Port);
+
+       //
+@@ -3018,7 +3032,8 @@ AhciModeInitialization (
+       PhyDetectDelay = EFI_AHCI_BUS_PHY_DETECT_TIMEOUT;
+       Offset         = EFI_AHCI_PORT_START + Port * EFI_AHCI_PORT_REG_WIDTH + EFI_AHCI_PORT_SSTS;
+       do {
+-        Data = AhciReadReg (PciIo, Offset) & EFI_AHCI_PORT_SSTS_DET_MASK;
++        Value = AhciReadReg (PciIo, Offset);
++        Data  = Value & EFI_AHCI_PORT_SSTS_DET_MASK;
+         if ((Data == EFI_AHCI_PORT_SSTS_DET_PCE) || (Data == EFI_AHCI_PORT_SSTS_DET)) {
+           break;
+         }
+@@ -3027,6 +3042,8 @@ AhciModeInitialization (
+         PhyDetectDelay--;
+       } while (PhyDetectDelay > 0);
+
++      MS7_TRACE ("ahci.ssts", Value);
++
+       if (PhyDetectDelay == 0) {
+         //
+         // No device detected at this port.
+@@ -3038,6 +3055,7 @@ AhciModeInitialization (
+       }
+
+       Status = AhciWaitDeviceReady (PciIo, Port);
++      MS7_TRACE ("ahci.ready", Status);
+       if (EFI_ERROR (Status)) {
+         continue;
+       }
+@@ -3053,11 +3071,13 @@ AhciModeInitialization (
+                  0x00000101,
+                  EFI_TIMER_PERIOD_SECONDS (16)
+                  );
++      MS7_TRACE ("ahci.waitsig", Status);
+       if (EFI_ERROR (Status)) {
+         continue;
+       }
+
+       Data = AhciReadReg (PciIo, Offset);
++      MS7_TRACE ("ahci.sig", Data);
+       if ((Data & EFI_AHCI_ATAPI_SIG_MASK) == EFI_AHCI_ATAPI_DEVICE_SIG) {
+         Status = AhciIdentifyPacket (PciIo, AhciRegisters, Port, 0, &Buffer);
+
+@@ -3068,6 +3088,7 @@ AhciModeInitialization (
+         DeviceType = EfiIdeCdrom;
+       } else if ((Data & EFI_AHCI_ATAPI_SIG_MASK) == EFI_AHCI_ATA_DEVICE_SIG) {
+         Status = AhciIdentify (PciIo, AhciRegisters, Port, 0, &Buffer);
++        MS7_TRACE ("ahci.identify", Status);
+
+         if (EFI_ERROR (Status)) {
+           REPORT_STATUS_CODE (EFI_PROGRESS_CODE, (EFI_PERIPHERAL_FIXED_MEDIA | EFI_P_EC_NOT_DETECTED));
+@@ -3171,6 +3192,7 @@ AhciModeInitialization (
+       }
+
+       Status = AhciDeviceSetFeature (PciIo, AhciRegisters, Port, 0, 0x03, (UINT32)(*(UINT8 *)&TransferMode), ATA_ATAPI_TIMEOUT);
++      MS7_TRACE ("ahci.mode", Status);
+       if (EFI_ERROR (Status)) {
+         DEBUG ((DEBUG_ERROR, "Set transfer Mode Fail, Status = %r\n", Status));
+         continue;
+diff --git a/MdeModulePkg/Bus/Ata/AtaAtapiPassThru/AtaAtapiPassThru.inf b/MdeModulePkg/Bus/Ata/AtaAtapiPassThru/AtaAtapiPassThru.inf
+index b44cef7..9da87b9 100644
+--- a/MdeModulePkg/Bus/Ata/AtaAtapiPassThru/AtaAtapiPassThru.inf
++++ b/MdeModulePkg/Bus/Ata/AtaAtapiPassThru/AtaAtapiPassThru.inf
+@@ -44,6 +44,7 @@
+   MdeModulePkg/MdeModulePkg.dec
+
+ [LibraryClasses]
++  IoLib
+   DevicePathLib
+   UefiBootServicesTableLib
+   MemoryAllocationLib
+diff --git a/MdeModulePkg/Bus/Ata/AtaBusDxe/AtaBus.c b/MdeModulePkg/Bus/Ata/AtaBusDxe/AtaBus.c
+index 82fd759..5dafb1b 100644
+--- a/MdeModulePkg/Bus/Ata/AtaBusDxe/AtaBus.c
++++ b/MdeModulePkg/Bus/Ata/AtaBusDxe/AtaBus.c
+@@ -11,6 +11,9 @@
+ **/
+
+ #include "AtaBus.h"
++#include <Library/Ms7c02Trace.h>
++
++STATIC UINTN  mTraceReads;
+
+ //
+ // ATA Bus Driver Binding Protocol Instance
+@@ -305,11 +308,19 @@ RegisterAtaDevice (
+   //
+   // Try to identify the ATA device via the ATA pass through command.
+   //
++  MS7_TRACE ("ata.port", Port);
+   Status = DiscoverAtaDevice (AtaDevice);
++  MS7_TRACE ("ata.discover", Status);
+   if (EFI_ERROR (Status)) {
+     goto Done;
+   }
+
++  //
++  // Geometry only. Do not log model strings or device serial numbers.
++  //
++  MS7_TRACE ("ata.blocksize", AtaDevice->BlockMedia.BlockSize);
++  MS7_TRACE ("ata.lastblock", AtaDevice->BlockMedia.LastBlock);
++
+   //
+   // Build controller name for Component Name (2) protocol.
+   //
+@@ -355,6 +366,7 @@ RegisterAtaDevice (
+                   &AtaDevice->DiskInfo,
+                   NULL
+                   );
++  MS7_TRACE ("ata.install", Status);
+   if (EFI_ERROR (Status)) {
+     goto Done;
+   }
+@@ -1085,6 +1097,14 @@ BlockIoReadWrite (
+
+   gBS->RestoreTPL (OldTpl);
+
++  // Observe only synchronous reads already requested by the payload.
++  if (!IsWrite && !IsBlockIo2 && (mTraceReads < 4)) {
++    mTraceReads++;
++    MS7_TRACE ("ata.readport", AtaDevice->Port);
++    MS7_TRACE ("ata.lba", Lba);
++    MS7_TRACE ("ata.read", Status);
++  }
++
+   return Status;
+ }
+
+diff --git a/MdeModulePkg/Bus/Ata/AtaBusDxe/AtaBusDxe.inf b/MdeModulePkg/Bus/Ata/AtaBusDxe/AtaBusDxe.inf
+index a98281b..ab834bd 100644
+--- a/MdeModulePkg/Bus/Ata/AtaBusDxe/AtaBusDxe.inf
++++ b/MdeModulePkg/Bus/Ata/AtaBusDxe/AtaBusDxe.inf
+@@ -42,6 +42,7 @@
+   MdePkg/MdePkg.dec
+
+ [LibraryClasses]
++  IoLib
+   DevicePathLib
+   UefiBootServicesTableLib
+   UefiRuntimeServicesTableLib
+diff --git a/MdeModulePkg/Bus/Pci/PciBusDxe/PciBusDxe.inf b/MdeModulePkg/Bus/Pci/PciBusDxe/PciBusDxe.inf
+index 2bfab31..ffb6ffc 100644
+--- a/MdeModulePkg/Bus/Pci/PciBusDxe/PciBusDxe.inf
++++ b/MdeModulePkg/Bus/Pci/PciBusDxe/PciBusDxe.inf
+@@ -54,6 +54,7 @@
+   MdeModulePkg/MdeModulePkg.dec
+
+ [LibraryClasses]
++  IoLib
+   PcdLib
+   DevicePathLib
+   UefiBootServicesTableLib
+diff --git a/MdeModulePkg/Bus/Pci/PciBusDxe/PciOptionRomSupport.c b/MdeModulePkg/Bus/Pci/PciBusDxe/PciOptionRomSupport.c
+index 6041f29..baf7ed2 100644
+--- a/MdeModulePkg/Bus/Pci/PciBusDxe/PciOptionRomSupport.c
++++ b/MdeModulePkg/Bus/Pci/PciBusDxe/PciOptionRomSupport.c
+@@ -7,6 +7,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ **/
+
+ #include "PciBus.h"
++#include <Library/Ms7c02Trace.h>
+
+ /**
+   Load the EFI Image from Option ROM
+@@ -738,6 +739,8 @@ ProcessOpRomImage (
+     Buffer      = NULL;
+     ImageHandle = NULL;
+
++    MS7_TRACE ("rom.bus", PciDevice->BusNumber);
++    MS7_TRACE ("rom.device", PciDevice->Pci.Hdr.DeviceId);
+     Status = gBS->LoadImage (
+                     FALSE,
+                     gPciBusDriverBinding.DriverBindingHandle,
+@@ -746,6 +749,7 @@ ProcessOpRomImage (
+                     BufferSize,
+                     &ImageHandle
+                     );
++    MS7_TRACE ("rom.load", Status);
+     if (EFI_ERROR (Status)) {
+       //
+       // Record the Option ROM Image device path when LoadImage fails.
+@@ -753,7 +757,9 @@ ProcessOpRomImage (
+       //
+       AddDriver (PciDevice, NULL, PciOptionRomImageDevicePath);
+     } else {
++      MS7_TRACE ("rom.start", 1);
+       Status = gBS->StartImage (ImageHandle, NULL, NULL);
++      MS7_TRACE ("rom.return", Status);
+       if (!EFI_ERROR (Status)) {
+         //
+         // Record the Option ROM Image Handle
+diff --git a/MdeModulePkg/Core/Dxe/DxeMain.inf b/MdeModulePkg/Core/Dxe/DxeMain.inf
+index b5f81cf..a156964 100644
+--- a/MdeModulePkg/Core/Dxe/DxeMain.inf
++++ b/MdeModulePkg/Core/Dxe/DxeMain.inf
+@@ -74,6 +74,7 @@
+   MdeModulePkg/MdeModulePkg.dec
+
+ [LibraryClasses]
++  IoLib
+   BaseMemoryLib
+   CacheMaintenanceLib
+   UefiDecompressLib
+diff --git a/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c b/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
+index 9e4a792..d60e98b 100644
+--- a/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
++++ b/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
+@@ -7,6 +7,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ **/
+
+ #include "DxeMain.h"
++#include <Library/Ms7c02Trace.h>
+
+ //
+ // DXE Core Global Variables for Protocols from PEI
+@@ -249,6 +250,7 @@ DxeMain (
+   //
+   // Setup the default exception handlers
+   //
++  MS7_TRACE ("dxe.enter", HobStart);
+   VectorInfoList = NULL;
+   GuidHob        = GetNextGuidHob (&gEfiVectorHandoffInfoPpiGuid, HobStart);
+   if (GuidHob != NULL) {
+@@ -273,6 +275,8 @@ DxeMain (
+   // Initialize Memory Services
+   //
+   CoreInitializeMemoryServices (&HobStart, &MemoryBaseAddress, &MemoryLength);
++  MS7_TRACE ("dxe.memory", MemoryBaseAddress);
++  MS7_TRACE ("dxe.bytes", MemoryLength);
+
+   MemoryProfileInit (HobStart);
+
+@@ -544,7 +548,9 @@ DxeMain (
+   //
+   // Invoke the DXE Dispatcher
+   //
++  MS7_TRACE ("dxe.dispatch", 1);
+   CoreDispatcher ();
++  MS7_TRACE ("dxe.dispatched", 1);
+
+   //
+   // Display Architectural protocols that were not loaded if this is DEBUG build
+@@ -588,6 +594,7 @@ DxeMain (
+   //
+   // Transfer control to the BDS Architectural Protocol
+   //
++  MS7_TRACE ("dxe.bds", 1);
+   gBds->Entry (gBds);
+
+   //
+@@ -783,6 +790,7 @@ CoreExitBootServices (
+   // Notify other drivers of their last chance to use boot services
+   // before the memory map is terminated.
+   //
++  MS7_TRACE ("exit.begin", MapKey);
+   if (!mExitBootServicesCalled) {
+     CoreNotifySignalList (&gEfiEventBeforeExitBootServicesGuid);
+     mExitBootServicesCalled = TRUE;
+@@ -797,6 +805,7 @@ CoreExitBootServices (
+   // Terminate memory services if the MapKey matches
+   //
+   Status = CoreTerminateMemoryMap (MapKey);
++  MS7_TRACE ("exit.map", Status);
+   if (EFI_ERROR (Status)) {
+     //
+     // Notify other drivers that ExitBootServices fail
+@@ -858,6 +867,7 @@ CoreExitBootServices (
+   // Update the AtRuntime field in Runtiem AP.
+   //
+   gRuntime->AtRuntime = TRUE;
++  MS7_TRACE ("exit.done", Status);
+
+   return Status;
+ }
+diff --git a/MdeModulePkg/Library/UefiBootManagerLib/BmBoot.c b/MdeModulePkg/Library/UefiBootManagerLib/BmBoot.c
+index e33d4ee..e7b91a4 100644
+--- a/MdeModulePkg/Library/UefiBootManagerLib/BmBoot.c
++++ b/MdeModulePkg/Library/UefiBootManagerLib/BmBoot.c
+@@ -9,6 +9,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ **/
+
+ #include "InternalBm.h"
++#include <Library/Ms7c02Trace.h>
+
+ EFI_RAM_DISK_PROTOCOL  *mRamDisk = NULL;
+
+@@ -2024,6 +2025,7 @@ EfiBootManagerBoot (
+     BmRepairAllControllers (0);
+   }
+
++  MS7_TRACE ("boot.option", OptionNumber);
+   PERF_START_EX (gImageHandle, "BdsAttempt", NULL, 0, (UINT32)OptionNumber);
+
+   //
+@@ -2053,10 +2055,12 @@ EfiBootManagerBoot (
+     FilePath = NULL;
+     EfiBootManagerConnectDevicePath (BootOption->FilePath, NULL);
+     FileBuffer = BmGetNextLoadOptionBuffer (LoadOptionTypeBoot, BootOption->FilePath, &FilePath, &FileSize);
++    MS7_TRACE ("boot.file", FileBuffer != NULL);
+     if (FileBuffer != NULL) {
+       RamDiskDevicePath = BmGetRamDiskDevicePath (FilePath);
+
+       REPORT_STATUS_CODE (EFI_PROGRESS_CODE, PcdGet32 (PcdProgressCodeOsLoaderLoad));
++      MS7_TRACE ("boot.load", FileSize);
+       Status = gBS->LoadImage (
+                       TRUE,
+                       gImageHandle,
+@@ -2066,6 +2070,7 @@ EfiBootManagerBoot (
+                       &ImageHandle
+                       );
+     }
++    MS7_TRACE ("boot.loaded", Status);
+
+     if (FileBuffer != NULL) {
+       FreePool (FileBuffer);
+@@ -2201,7 +2206,9 @@ EfiBootManagerBoot (
+
+   REPORT_STATUS_CODE (EFI_PROGRESS_CODE, PcdGet32 (PcdProgressCodeOsLoaderStart));
+
++  MS7_TRACE ("boot.start", OptionNumber);
+   Status = gBS->StartImage (ImageHandle, &BootOption->ExitDataSize, &BootOption->ExitData);
++  MS7_TRACE ("boot.return", Status);
+   DEBUG ((DEBUG_INFO | DEBUG_LOAD, "Image Return Status = %r\n", Status));
+   BootOption->Status = Status;
+
+diff --git a/MdeModulePkg/Library/UefiBootManagerLib/BmConsole.c b/MdeModulePkg/Library/UefiBootManagerLib/BmConsole.c
+index a3d5ff8..4c15334 100644
+--- a/MdeModulePkg/Library/UefiBootManagerLib/BmConsole.c
++++ b/MdeModulePkg/Library/UefiBootManagerLib/BmConsole.c
+@@ -8,6 +8,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ **/
+
+ #include "InternalBm.h"
++#include <Library/Ms7c02Trace.h>
+
+ CHAR16  *mConVarName[] = {
+   L"ConIn",
+@@ -246,6 +247,7 @@ EfiBootManagerConnectVideoController (
+   )
+ {
+   EFI_DEVICE_PATH_PROTOCOL  *Gop;
++  EFI_STATUS                TraceStatus;
+
+   if (VideoController == NULL) {
+     //
+@@ -264,9 +266,12 @@ EfiBootManagerConnectVideoController (
+   // on them, then we get device paths of these child handles and select
+   // them as possible console device.
+   //
+-  gBS->ConnectController (VideoController, NULL, NULL, FALSE);
++  MS7_TRACE ("gop.connect", 1);
++  TraceStatus = gBS->ConnectController (VideoController, NULL, NULL, FALSE);
++  MS7_TRACE ("gop.connected", TraceStatus);
+
+   Gop = EfiBootManagerGetGopDevicePath (VideoController);
++  MS7_TRACE ("gop.path", Gop != NULL);
+   if (Gop == NULL) {
+     return EFI_NOT_FOUND;
+   }
+diff --git a/MdeModulePkg/Library/UefiBootManagerLib/UefiBootManagerLib.inf b/MdeModulePkg/Library/UefiBootManagerLib/UefiBootManagerLib.inf
+index 8014bc9..a378c04 100644
+--- a/MdeModulePkg/Library/UefiBootManagerLib/UefiBootManagerLib.inf
++++ b/MdeModulePkg/Library/UefiBootManagerLib/UefiBootManagerLib.inf
+@@ -43,6 +43,7 @@
+   MdeModulePkg/MdeModulePkg.dec
+
+ [LibraryClasses]
++  IoLib
+   HobLib
+   PcdLib
+   BaseLib
+diff --git a/MdeModulePkg/Universal/BdsDxe/BdsDxe.inf b/MdeModulePkg/Universal/BdsDxe/BdsDxe.inf
+index 35612e7..5f9517f 100644
+--- a/MdeModulePkg/Universal/BdsDxe/BdsDxe.inf
++++ b/MdeModulePkg/Universal/BdsDxe/BdsDxe.inf
+@@ -39,6 +39,7 @@
+   MdeModulePkg/MdeModulePkg.dec
+
+ [LibraryClasses]
++  IoLib
+   DevicePathLib
+   BaseLib
+   MemoryAllocationLib
+@@ -76,6 +77,11 @@
+   gEfiEventReadyToBootGuid                      ## CONSUMES           ## Event
+
+ [Protocols]
++  gEfiTimerArchProtocolGuid            ## SOMETIMES_CONSUMES
++  gEfiGraphicsOutputProtocolGuid       ## SOMETIMES_CONSUMES
++  gEfiNvmExpressPassThruProtocolGuid    ## SOMETIMES_CONSUMES
++  gEfiBlockIoProtocolGuid              ## SOMETIMES_CONSUMES
++  gEfiSimpleFileSystemProtocolGuid     ## SOMETIMES_CONSUMES
+   gEfiBdsArchProtocolGuid                       ## PRODUCES
+   gEfiSimpleTextInputExProtocolGuid             ## CONSUMES
+   gEdkiiVariablePolicyProtocolGuid              ## SOMETIMES_CONSUMES
+diff --git a/MdeModulePkg/Universal/BdsDxe/BdsEntry.c b/MdeModulePkg/Universal/BdsDxe/BdsEntry.c
+index ff893ff..a4cdb9d 100644
+--- a/MdeModulePkg/Universal/BdsDxe/BdsEntry.c
++++ b/MdeModulePkg/Universal/BdsDxe/BdsEntry.c
+@@ -13,9 +13,51 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ **/
+
+ #include "Bds.h"
++#include <Library/Ms7c02Trace.h>
+ #include "Language.h"
+ #include "HwErrRecSupport.h"
+ #include <Library/VariablePolicyHelperLib.h>
++#include <Protocol/Timer.h>
++#include <Protocol/GraphicsOutput.h>
++#include <Protocol/BlockIo.h>
++#include <Protocol/SimpleFileSystem.h>
++#include <Protocol/NvmExpressPassthru.h>
++
++STATIC
++VOID
++TraceTimer (
++  VOID
++  )
++{
++  EFI_TIMER_ARCH_PROTOCOL  *Timer;
++  UINT64                   Period;
++  EFI_STATUS               Status;
++
++  Status = gBS->LocateProtocol (&gEfiTimerArchProtocolGuid, NULL, (VOID **)&Timer);
++  if (!EFI_ERROR (Status)) {
++    Status = Timer->GetTimerPeriod (Timer, &Period);
++  }
++
++  MS7_TRACE ("bds.timer", Status);
++}
++
++STATIC
++UINTN
++TraceHandleCount (
++  IN EFI_GUID  *Protocol
++  )
++{
++  EFI_STATUS  Status;
++  UINTN       Size;
++
++  Size   = 0;
++  Status = gBS->LocateHandle (ByProtocol, Protocol, NULL, &Size, NULL);
++  if (Status == EFI_BUFFER_TOO_SMALL) {
++    return Size / sizeof (EFI_HANDLE);
++  }
++
++  return (Status == EFI_NOT_FOUND) ? 0 : MAX_UINTN;
++}
+
+ #define SET_BOOT_OPTION_SUPPORT_KEY_COUNT(a, c)  { \
+       (a) = ((a) & ~EFI_BOOT_OPTION_SUPPORT_COUNT) | (((c) << LowBitSet32 (EFI_BOOT_OPTION_SUPPORT_COUNT)) & EFI_BOOT_OPTION_SUPPORT_COUNT); \
+@@ -324,6 +366,7 @@ BdsWait (
+   TimeoutRemain = PcdGet16 (PcdPlatformBootTimeOut);
+   while (TimeoutRemain != 0) {
+     DEBUG ((DEBUG_INFO, "[Bds]BdsWait(%d)..Zzzz...\n", (UINTN)TimeoutRemain));
++    MS7_TRACE ("wait.remaining", TimeoutRemain);
+     PlatformBootManagerWaitCallback (TimeoutRemain);
+
+     BdsReadKeys (); // BUGBUG: Only reading can signal HotkeyTriggered
+@@ -331,6 +374,7 @@ BdsWait (
+
+     if (HotkeyTriggered != NULL) {
+       Status = BdsWaitForSingleEvent (HotkeyTriggered, EFI_TIMER_PERIOD_SECONDS (1));
++      MS7_TRACE ("wait.event", Status);
+       if (!EFI_ERROR (Status)) {
+         break;
+       }
+@@ -902,7 +946,10 @@ BdsEntry (
+   // > Authentication action: 1. connect Auth devices; 2. Identify auto logon user.
+   //
+   PERF_INMODULE_BEGIN ("PlatformBootManagerBeforeConsole");
++  MS7_TRACE ("bds.before", 1);
++  TraceTimer ();
+   PlatformBootManagerBeforeConsole ();
++  MS7_TRACE ("bds.gop", TraceHandleCount (&gEfiGraphicsOutputProtocolGuid));
+   PERF_INMODULE_END ("PlatformBootManagerBeforeConsole");
+
+   //
+@@ -947,7 +994,13 @@ BdsEntry (
+   // > Special boot: e.g.: USB boot, enter UI
+   //
+   PERF_INMODULE_BEGIN ("PlatformBootManagerAfterConsole");
++  MS7_TRACE ("bds.console", 1);
++  TraceTimer ();
+   PlatformBootManagerAfterConsole ();
++  MS7_TRACE ("bds.graphics", TraceHandleCount (&gEfiGraphicsOutputProtocolGuid));
++  MS7_TRACE ("bds.nvme", TraceHandleCount (&gEfiNvmExpressPassThruProtocolGuid));
++  MS7_TRACE ("bds.block", TraceHandleCount (&gEfiBlockIoProtocolGuid));
++  MS7_TRACE ("bds.filesystems", TraceHandleCount (&gEfiSimpleFileSystemProtocolGuid));
+   PERF_INMODULE_END ("PlatformBootManagerAfterConsole");
+
+   //
+@@ -1061,7 +1114,11 @@ BdsEntry (
+     // Execute Key####
+     //
+     PERF_INMODULE_BEGIN ("BdsWait");
++    MS7_TRACE ("wait.begin", HotkeyTriggered != NULL);
++    TraceTimer ();
+     BdsWait (HotkeyTriggered);
++    MS7_TRACE ("wait.end", 1);
++    TraceTimer ();
+     PERF_INMODULE_END ("BdsWait");
+     //
+     // BdsReadKeys() can be removed after all keyboard drivers invoke callback in timer callback.
+@@ -1114,6 +1171,7 @@ BdsEntry (
+       //
+       BootSuccess = FALSE;
+       LoadOptions = EfiBootManagerGetLoadOptions (&LoadOptionCount, LoadOptionTypeBoot);
++      MS7_TRACE ("boot.count", LoadOptionCount);
+       if (LoadOptions != NULL) {
+         BootSuccess = BootBootOptions (LoadOptions, LoadOptionCount, (BootManagerMenuStatus != EFI_NOT_FOUND) ? &BootManagerMenu : NULL);
+         EfiBootManagerFreeLoadOptions (LoadOptions, LoadOptionCount);
+@@ -1145,6 +1203,7 @@ BdsEntry (
+   }
+
+   DEBUG ((DEBUG_ERROR, "[Bds] Unable to boot!\n"));
++  MS7_TRACE ("boot.exhausted", 1);
+   PlatformBootManagerUnableToBoot ();
+   CpuDeadLoop ();
+ }
+diff --git a/MdePkg/Include/Library/Ms7c02Trace.h b/MdePkg/Include/Library/Ms7c02Trace.h
+new file mode 100644
+index 0000000..bcf5b02
+--- /dev/null
++++ b/MdePkg/Include/Library/Ms7c02Trace.h
+@@ -0,0 +1,73 @@
++/** @file
++  Short, bounded COM1 records for the MS-7C02 release-payload experiment.
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++**/
++
++#ifndef MS7C02_TRACE_H_
++#define MS7C02_TRACE_H_
++
++#include <Base.h>
++#include <Library/IoLib.h>
++
++//
++// Use the existing coreboot serial configuration, even before constructors.
++// No timer, console protocol, allocation, or dependency on DEBUG_CODE.
++//
++STATIC
++BOOLEAN
++Ms7Tx (
++  IN UINT8  Byte
++  )
++{
++  UINTN  Poll;
++  UINT8  Status;
++
++  for (Poll = 0; Poll < 2048; Poll++) {
++    Status = IoRead8 (0x3FD);
++    if (Status == 0xFF) {
++      return FALSE;
++    }
++
++    if ((Status & BIT5) != 0) {
++      IoWrite8 (0x3F8, Byte);
++      return TRUE;
++    }
++  }
++
++  return FALSE;
++}
++
++STATIC
++VOID
++Ms7Trace (
++  IN CONST CHAR8  *Name,
++  IN UINTN        Value
++  )
++{
++  UINTN  Shift;
++
++  if ((IoRead8 (0x3FB) & BIT7) != 0) {
++    return;
++  }
++
++  while (*Name != '\0') {
++    if (!Ms7Tx ((UINT8)*Name++)) {
++      return;
++    }
++  }
++
++  for (Shift = sizeof (Value) * 8; Shift != 0; Shift -= 4) {
++    if (!Ms7Tx ("0123456789abcdef"[(Value >> (Shift - 4)) & 0xF])) {
++      return;
++    }
++  }
++
++  if (Ms7Tx ('\r')) {
++    Ms7Tx ('\n');
++  }
++}
++
++#define MS7_TRACE(Name, Value)  Ms7Trace ("V5 " Name "=", (UINTN)(Value))
++
++#endif
+diff --git a/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.c b/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.c
+index 346f474..82b375f 100644
+--- a/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.c
++++ b/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.c
+@@ -9,6 +9,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ **/
+
+ #include <Library/NestedInterruptTplLib.h>
++#include <Library/Ms7c02Trace.h>
+
+ #include "LocalApicTimerDxe.h"
+
+@@ -43,6 +44,40 @@ EFI_TIMER_NOTIFY  mTimerNotifyFunction;
+ //
+ volatile UINT64  mTimerPeriod = 0;
+
++STATIC volatile UINTN  mLapicTicks;
++STATIC UINTN           mTraceSamples;
++
++//
++// Take a bounded number of snapshots outside the interrupt handler.
++// An advancing counter alone does not establish interrupt delivery.
++//
++STATIC
++VOID
++TraceLocalTimer (
++  VOID
++  )
++{
++  UINTN  Base;
++
++  if (mTraceSamples >= 16) {
++    return;
++  }
++
++  mTraceSamples++;
++  MS7_TRACE ("lapic.tsc", AsmReadTsc ());
++  MS7_TRACE ("lapic.ticks", mLapicTicks);
++  MS7_TRACE ("lapic.current", GetApicTimerCurrentCount ());
++  MS7_TRACE ("lapic.if", GetInterruptState ());
++  if (GetApicMode () == LOCAL_APIC_MODE_XAPIC) {
++    Base = GetLocalApicBaseAddress ();
++    // The timer uses vector 0x20, bit 0 of IRR1 and ISR1.
++    MS7_TRACE ("lapic.irr1", MmioRead32 (Base + 0x210));
++    MS7_TRACE ("lapic.isr1", MmioRead32 (Base + 0x110));
++    MS7_TRACE ("lapic.tpr", MmioRead32 (Base + 0x80));
++    MS7_TRACE ("lapic.ppr", MmioRead32 (Base + 0xa0));
++  }
++}
++
+ //
+ // Worker Functions
+ //
+@@ -64,6 +99,7 @@ TimerInterruptHandler (
+   EFI_TPL                        OriginalTPL;
+
+   OriginalTPL = NestedInterruptRaiseTPL ();
++  mLapicTicks++;
+
+   SendApicEoi ();
+
+@@ -241,6 +277,7 @@ TimerDriverGetTimerPeriod (
+     return EFI_INVALID_PARAMETER;
+   }
+
++  TraceLocalTimer ();
+   *TimerPeriod = mTimerPeriod;
+
+   return EFI_SUCCESS;
+@@ -331,6 +368,8 @@ TimerDriverInitialize (
+   //
+   // Force the timer to be disabled
+   //
++  MS7_TRACE ("lapic.mode", GetApicMode ());
++  MS7_TRACE ("lapic.clock", PcdGet32 (PcdFSBClock));
+   Status = TimerDriverSetTimerPeriod (&mTimer, 0);
+   ASSERT_EFI_ERROR (Status);
+
+@@ -342,12 +381,19 @@ TimerDriverInitialize (
+                    LOCAL_APIC_TIMER_VECTOR,
+                    TimerInterruptHandler
+                    );
++  MS7_TRACE ("lapic.vector", LOCAL_APIC_TIMER_VECTOR);
++  MS7_TRACE ("lapic.register", Status);
+   ASSERT_EFI_ERROR (Status);
+
+   //
+   // Force the timer to be enabled at its default period
+   //
+   Status = TimerDriverSetTimerPeriod (&mTimer, DEFAULT_TIMER_TICK_DURATION);
++  MS7_TRACE ("lapic.set", Status);
++  MS7_TRACE ("lapic.period", mTimerPeriod);
++  MS7_TRACE ("lapic.init", GetApicTimerInitCount ());
++  MS7_TRACE ("lapic.enabled", GetApicTimerInterruptState ());
++  TraceLocalTimer ();
+   ASSERT_EFI_ERROR (Status);
+
+   //
+@@ -359,6 +405,8 @@ TimerDriverInitialize (
+                   &mTimer,
+                   NULL
+                   );
++  MS7_TRACE ("lapic.install", Status);
++  TraceLocalTimer ();
+   ASSERT_EFI_ERROR (Status);
+
+   return Status;
+diff --git a/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.inf b/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.inf
+index 75a1493..8c069a4 100644
+--- a/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.inf
++++ b/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.inf
+@@ -24,6 +24,7 @@
+   OvmfPkg/OvmfPkg.dec
+
+ [LibraryClasses]
++  IoLib
+   UefiBootServicesTableLib
+   BaseLib
+   DebugLib
+diff --git a/PcAtChipsetPkg/HpetTimerDxe/HpetTimer.c b/PcAtChipsetPkg/HpetTimerDxe/HpetTimer.c
+index 251bf0c..5b0540f 100644
+--- a/PcAtChipsetPkg/HpetTimerDxe/HpetTimer.c
++++ b/PcAtChipsetPkg/HpetTimerDxe/HpetTimer.c
+@@ -7,6 +7,7 @@
+ **/
+
+ #include <PiDxe.h>
++#include <Library/Ms7c02Trace.h>
+
+ #include <Protocol/Cpu.h>
+ #include <Protocol/Timer.h>
+@@ -224,9 +225,10 @@ HPET_TIMER_CONFIGURATION_REGISTER  mTimerConfiguration;
+
+ ///
+ /// Counts the number of HPET Timer interrupts processed by this driver.
+-/// Only required for debug.
++/// Sampled outside the interrupt handler for the release diagnostic.
+ ///
+ volatile UINTN  mNumTicks;
++STATIC UINTN    mTraceReports;
+
+ /**
+   Read a 64-bit register from the HPET
+@@ -300,9 +302,7 @@ TimerInterruptHandler (
+   //
+   // Count number of ticks
+   //
+-  DEBUG_CODE (
+-    mNumTicks++;
+-    );
++  mNumTicks++;
+
+   //
+   // Clear HPET timer interrupt status
+@@ -663,6 +663,13 @@ TimerDriverGetTimerPeriod (
+     return EFI_INVALID_PARAMETER;
+   }
+
++  // Never transmit from the interrupt handler or wait for a tick.
++  if (mTraceReports < 32) {
++    mTraceReports++;
++    MS7_TRACE ("hpet.ticks", mNumTicks);
++    MS7_TRACE ("hpet.main", HpetRead (HPET_MAIN_COUNTER_OFFSET));
++  }
++
+   *TimerPeriod = mTimerPeriod;
+
+   return EFI_SUCCESS;
+@@ -775,6 +782,7 @@ TimerDriverInitialize (
+   UINTN                          MsiTimerIndex;
+   HPET_TIMER_MSI_ROUTE_REGISTER  HpetTimerMsiRoute;
+
++  MS7_TRACE ("hpet.base", PcdGet32 (PcdHpetBaseAddress));
+   DEBUG ((DEBUG_INFO, "Init HPET Timer Driver\n"));
+
+   //
+@@ -792,6 +800,7 @@ TimerDriverInitialize (
+   // Retrieve HPET Capabilities and Configuration Information
+   //
+   mHpetGeneralCapabilities.Uint64  = HpetRead (HPET_GENERAL_CAPABILITIES_ID_OFFSET);
++  MS7_TRACE ("hpet.cap", mHpetGeneralCapabilities.Uint64);
+   mHpetGeneralConfiguration.Uint64 = HpetRead (HPET_GENERAL_CONFIGURATION_OFFSET);
+
+   //
+@@ -953,6 +962,8 @@ TimerDriverInitialize (
+   // Install interrupt handler for selected HPET Timer
+   //
+   Status = mCpu->RegisterInterruptHandler (mCpu, PcdGet8 (PcdHpetLocalApicVector), TimerInterruptHandler);
++  MS7_TRACE ("hpet.vector", PcdGet8 (PcdHpetLocalApicVector));
++  MS7_TRACE ("hpet.register", Status);
+   ASSERT_EFI_ERROR (Status);
+   if (EFI_ERROR (Status)) {
+     DEBUG ((DEBUG_ERROR, "Unable to register HPET interrupt with CPU Arch Protocol.  Unload HPET driver.\n"));
+@@ -963,6 +974,9 @@ TimerDriverInitialize (
+   // Force the HPET Timer to be enabled at its default period
+   //
+   Status = TimerDriverSetTimerPeriod (&mTimer, PcdGet64 (PcdHpetDefaultTimerPeriod));
++  MS7_TRACE ("hpet.set", Status);
++  MS7_TRACE ("hpet.msi", mTimerConfiguration.Bits.MsiInterruptEnable);
++  MS7_TRACE ("hpet.period", mTimerPeriod);
+   ASSERT_EFI_ERROR (Status);
+   if (EFI_ERROR (Status)) {
+     DEBUG ((DEBUG_ERROR, "Unable to set HPET default timer rate.  Unload HPET driver.\n"));
+@@ -1005,6 +1019,7 @@ TimerDriverInitialize (
+                   &mTimer,
+                   NULL
+                   );
++  MS7_TRACE ("hpet.install", Status);
+   ASSERT_EFI_ERROR (Status);
+
+   return Status;
+diff --git a/UefiPayloadPkg/BlSupportDxe/BlSupportDxe.c b/UefiPayloadPkg/BlSupportDxe/BlSupportDxe.c
+index a972918..fd9b709 100644
+--- a/UefiPayloadPkg/BlSupportDxe/BlSupportDxe.c
++++ b/UefiPayloadPkg/BlSupportDxe/BlSupportDxe.c
+@@ -7,6 +7,7 @@
+
+ **/
+ #include "BlSupportDxe.h"
++#include <Library/Ms7c02Trace.h>
+ #include <Guid/TpmInstance.h>
+
+ /**
+@@ -39,6 +40,7 @@ BlDxeEntryPoint (
+   // Find the frame buffer information and update PCDs
+   //
+   GuidHob = GetFirstGuidHob (&gEfiGraphicsInfoHobGuid);
++  MS7_TRACE ("bl.framebuffer", GuidHob != NULL);
+   if (GuidHob != NULL) {
+     GfxInfo = (EFI_PEI_GRAPHICS_INFO_HOB *)GET_GUID_HOB_DATA (GuidHob);
+     Status  = PcdSet32S (PcdVideoHorizontalResolution, GfxInfo->GraphicsMode.HorizontalResolution);
+@@ -84,6 +86,8 @@ BlDxeEntryPoint (
+     }
+   }
+
++  MS7_TRACE ("ecam.base", PcdGet64 (PcdPciExpressBaseAddress));
++  MS7_TRACE ("ecam.size", PcdGet64 (PcdPciExpressBaseSize));
+   Status = BlArchAdditionalOps (ImageHandle, SystemTable);
+   ASSERT_EFI_ERROR (Status);
+
+diff --git a/UefiPayloadPkg/BlSupportDxe/BlSupportDxe.inf b/UefiPayloadPkg/BlSupportDxe/BlSupportDxe.inf
+index 4d86aa4..8fde5e8 100644
+--- a/UefiPayloadPkg/BlSupportDxe/BlSupportDxe.inf
++++ b/UefiPayloadPkg/BlSupportDxe/BlSupportDxe.inf
+@@ -41,6 +41,7 @@
+   SecurityPkg/SecurityPkg.dec
+
+ [LibraryClasses]
++  IoLib
+   UefiDriverEntryPoint
+   UefiBootServicesTableLib
+   DebugLib
+diff --git a/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformBootManager.c b/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformBootManager.c
+index b2470b1..f971d98 100644
+--- a/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformBootManager.c
++++ b/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformBootManager.c
+@@ -8,6 +8,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ **/
+
+ #include "PlatformBootManager.h"
++#include <Library/Ms7c02Trace.h>
+ #include "PlatformConsole.h"
+ #include <Protocol/FirmwareVolume2.h>
+
+@@ -421,7 +422,9 @@ PlatformBootManagerBeforeConsole (
+     PlatformConsoleInit ();
+     ConsoleInitialized = TRUE;
+
++    MS7_TRACE ("splash.begin", 1);
+     BootSplashApply ();
++    MS7_TRACE ("splash.end", 1);
+
+     Status = ProcessCapsules ();
+     if (EFI_ERROR (Status)) {
+@@ -478,13 +481,23 @@ PlatformBootManagerAfterConsole (
+   // can draw immediately so ConnectAll console churn does not precede the logo.
+   //
+   if (BootSplashRequiresConnect ()) {
++    MS7_TRACE ("bds.connect", 1);
+     EfiBootManagerConnectAll ();
++    MS7_TRACE ("bds.refresh", 1);
+     EfiBootManagerRefreshAllBootOption ();
++    MS7_TRACE ("bds.refreshed", 1);
++    MS7_TRACE ("splash.begin", 1);
+     BootSplashApply ();
++    MS7_TRACE ("splash.end", 1);
+   } else {
++    MS7_TRACE ("splash.begin", 1);
+     BootSplashApply ();
++    MS7_TRACE ("splash.end", 1);
++    MS7_TRACE ("bds.connect", 1);
+     EfiBootManagerConnectAll ();
++    MS7_TRACE ("bds.refresh", 1);
+     EfiBootManagerRefreshAllBootOption ();
++    MS7_TRACE ("bds.refreshed", 1);
+   }
+
+   //
+diff --git a/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformBootManagerLib.inf b/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformBootManagerLib.inf
+index fa8ccaf..5d9176b 100644
+--- a/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformBootManagerLib.inf
++++ b/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformBootManagerLib.inf
+@@ -36,6 +36,7 @@
+   SecurityPkg/SecurityPkg.dec
+
+ [LibraryClasses]
++  IoLib
+   BaseLib
+   UefiBootServicesTableLib
+   UefiRuntimeServicesTableLib
+diff --git a/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformConsole.c b/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformConsole.c
+index 5e85a29..c7143a4 100644
+--- a/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformConsole.c
++++ b/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformConsole.c
+@@ -7,6 +7,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ **/
+
+ #include "PlatformBootManager.h"
++#include <Library/Ms7c02Trace.h>
+ #include "PlatformConsole.h"
+ #include <Guid/SerialPortLibVendor.h>
+
+@@ -354,7 +355,9 @@ DetectAndPreparePlatformPciDevicePath (
+     // Add them to ConOut.
+     //
+     DEBUG ((DEBUG_INFO, "Found PCI Display device\n"));
+-    EfiBootManagerConnectVideoController (Handle);
++    MS7_TRACE ("video.device", Pci.Hdr.DeviceId);
++    Status = EfiBootManagerConnectVideoController (Handle);
++    MS7_TRACE ("video.result", Status);
+     return EFI_SUCCESS;
+   }
+
+@@ -448,7 +451,9 @@ ConnectOneRootBridge (
+ {
+   EFI_STATUS  Status;
+
++  MS7_TRACE ("pci.root", 1);
+   Status = gBS->ConnectController (Handle, NULL, NULL, FALSE);
++  MS7_TRACE ("pci.connected", Status);
+   if (EFI_ERROR (Status)) {
+     return Status;
+   }
+diff --git a/UefiPayloadPkg/UefiPayloadEntry/UefiPayloadEntry.c b/UefiPayloadPkg/UefiPayloadEntry/UefiPayloadEntry.c
+index 3d5b0f9..4b428e4 100644
+--- a/UefiPayloadPkg/UefiPayloadEntry/UefiPayloadEntry.c
++++ b/UefiPayloadPkg/UefiPayloadEntry/UefiPayloadEntry.c
+@@ -8,6 +8,7 @@
+ **/
+
+ #include <Guid/MemoryTypeInformation.h>
++#include <Library/Ms7c02Trace.h>
+ #include <Library/BaseArchLibSupport.h>
+ #include "UefiPayloadEntry.h"
+
+@@ -307,6 +308,11 @@ MemInfoCallback (
+   Base = MemoryMapEntry->Base;
+   Size = MemoryMapEntry->Size;
+
++  if (MemoryMapEntry->Type == E820_RAM) {
++    MS7_TRACE ("ram.base_mib", Base >> 20);
++    MS7_TRACE ("ram.size_kib", Size >> 10);
++  }
++
+   Attribute = EFI_RESOURCE_ATTRIBUTE_PRESENT |
+               EFI_RESOURCE_ATTRIBUTE_INITIALIZED |
+               EFI_RESOURCE_ATTRIBUTE_TESTED |
+@@ -370,6 +376,7 @@ BuildHobFromBl (
+   //
+   DEBUG ((DEBUG_INFO, "Building ResourceDescriptorHobs for usable memory:\n"));
+   Status = ParseMemoryInfo (MemInfoCallback, NULL);
++  MS7_TRACE ("hob.ram", Status);
+   if (EFI_ERROR (Status)) {
+     return Status;
+   }
+@@ -378,6 +385,7 @@ BuildHobFromBl (
+   // Create guid hob for frame buffer information
+   //
+   Status = ParseGfxInfo (&GfxInfo);
++  MS7_TRACE ("hob.graphics", Status);
+   if (!EFI_ERROR (Status)) {
+     NewGfxInfo = BuildGuidHob (&gEfiGraphicsInfoHobGuid, sizeof (GfxInfo));
+     ASSERT (NewGfxInfo != NULL);
+@@ -457,6 +465,7 @@ BuildHobFromBl (
+   // Create guid hob for acpi board information
+   //
+   AcpiBoardInfo = BuildHobFromAcpi (AcpiTableHob->Rsdp);
++  MS7_TRACE ("hob.acpi", AcpiBoardInfo);
+   ASSERT (AcpiBoardInfo != NULL);
+
+   //
+@@ -551,6 +560,7 @@ _ModuleEntryPoint (
+   UNIVERSAL_PAYLOAD_SERIAL_PORT_INFO  *UniversalSerialPort;
+   EFI_HOB_HANDOFF_INFO_TABLE          *HobInfo;
+
++  MS7_TRACE ("entry.table", BootloaderParameter);
+   Status = PcdSet64S (PcdBootloaderParameter, BootloaderParameter);
+   ASSERT_EFI_ERROR (Status);
+
+@@ -565,6 +575,7 @@ _ModuleEntryPoint (
+   // Find a good place for HOB and memory allocation
+   //
+   ParseMemoryInfo (FindFreeMemForHobCallback, &HobMemBase);
++  MS7_TRACE ("hob.selected", HobMemBase);
+
+   ASSERT (HobMemBase != 0);
+   if (HobMemBase == 0) {
+@@ -572,6 +583,8 @@ _ModuleEntryPoint (
+   }
+
+   HobMemTop = HobMemBase + FixedPcdGet32 (PcdSystemMemoryUefiRegionSize);
++  MS7_TRACE ("hob.base", HobMemBase);
++  MS7_TRACE ("hob.top", HobMemTop);
+
+   HobInfo = HobConstructor ((VOID *)MemBase, (VOID *)HobMemTop, (VOID *)HobMemBase, (VOID *)HobMemTop);
+
+@@ -579,6 +592,7 @@ _ModuleEntryPoint (
+   // Build serial port info
+   //
+   Status = ParseSerialInfo (&SerialPortInfo);
++  MS7_TRACE ("serial.info", Status);
+   if (!EFI_ERROR (Status)) {
+     UniversalSerialPort = BuildGuidHob (&gUniversalPayloadSerialPortInfoGuid, sizeof (UNIVERSAL_PAYLOAD_SERIAL_PORT_INFO));
+     ASSERT (UniversalSerialPort != NULL);
+@@ -600,12 +614,14 @@ _ModuleEntryPoint (
+
+   // The library constructors might depend on serial port, so call it after serial port hob
+   ProcessLibraryConstructorList ();
++  MS7_TRACE ("entry.constructors", 1);
+   DEBUG ((DEBUG_INFO, "sizeof(UINTN) = 0x%x\n", sizeof (UINTN)));
+   DEBUG ((DEBUG_INFO, "MemBase       = 0x%llx\n", (UINT64)MemBase));
+   DEBUG ((DEBUG_INFO, "HobMemBase    = 0x%llx\n", (UINT64)HobMemBase));
+
+   // Build HOB based on information from Bootloader
+   Status = BuildHobFromBl ();
++  MS7_TRACE ("hob.import", Status);
+   if (EFI_ERROR (Status)) {
+     DEBUG ((DEBUG_ERROR, "BuildHobFromBl Status = %r\n", Status));
+     return Status;
+@@ -624,7 +640,9 @@ _ModuleEntryPoint (
+     );
+
+   // Load the DXE Core
++  MS7_TRACE ("dxe.load", 1);
+   Status = LoadDxeCore (&DxeCoreEntryPoint);
++  MS7_TRACE ("dxe.loaded", Status);
+   ASSERT_EFI_ERROR (Status);
+
+   DEBUG ((DEBUG_INFO, "DxeCoreEntryPoint = 0x%lx\n", DxeCoreEntryPoint));
+@@ -643,6 +661,7 @@ _ModuleEntryPoint (
+   IoWrite8 (LEGACY_8259_MASK_REGISTER_SLAVE, 0xFF);
+
+   Hob.HandoffInformationTable = (EFI_HOB_HANDOFF_INFO_TABLE *)GetFirstHob (EFI_HOB_TYPE_HANDOFF);
++  MS7_TRACE ("dxe.jump", DxeCoreEntryPoint);
+   HandOffToDxeCore (DxeCoreEntryPoint, Hob);
+
+   // Should not get here
