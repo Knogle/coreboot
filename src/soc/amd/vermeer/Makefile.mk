@@ -61,13 +61,21 @@ CPPFLAGS_common += -I$(src)/soc/amd/vermeer/acpi
 
 VERMEER_VENDOR_IMAGE := $(call strip_quotes,$(CONFIG_VERMEER_VENDOR_IMAGE))
 
+# An extracted directory keeps the complete AMDFW address space, including
+# the PSP's original directory offsets. Board ID areas live in separate files.
+ifneq ($(wildcard $(VERMEER_VENDOR_IMAGE)/.),)
+vermeer_amdfw := $(VERMEER_VENDOR_IMAGE)/amdfw.bin
+else
+vermeer_amdfw := $(VERMEER_VENDOR_IMAGE)
+endif
+
 # The PSP directories retain the vendor patch, but the x86 updater reads CBFS.
 # A20F12 maps to equivalent processor revision A212 in the common AMD loader.
-$(obj)/vermeer_microcode_a212.bin: $(VERMEER_VENDOR_IMAGE) \
+$(obj)/vermeer_microcode_a212.bin: $(vermeer_amdfw) \
 		$(src)/soc/amd/vermeer/extract_microcode.py \
 		$(src)/soc/amd/vermeer/patch_amdfw.py
 	python3 -I $(src)/soc/amd/vermeer/extract_microcode.py \
-		--vendor $(VERMEER_VENDOR_IMAGE) --revision 0xa212 --output $@
+		--vendor $(vermeer_amdfw) --revision 0xa212 --output $@
 
 cbfs-files-y += cpu_microcode_a212.bin
 cpu_microcode_a212.bin-file := $(obj)/vermeer_microcode_a212.bin
@@ -90,11 +98,11 @@ $(PSP_BIOSBIN_FILE): $(PSP_ELF_FILE) $(AMDCOMPRESS)
 
 # The AMDFW region: the vendor's first VERMEER_AMDFW_SIZE bytes with the patched
 # directories. The BIOS reset image goes into the BIOS_BIN region.
-$(obj)/amdfw.rom: $(PSP_BIOSBIN_FILE) $(obj)/fmap_config.h $(VERMEER_VENDOR_IMAGE) \
+$(obj)/amdfw.rom: $(PSP_BIOSBIN_FILE) $(obj)/fmap_config.h $(vermeer_amdfw) \
 		$(src)/soc/amd/vermeer/patch_amdfw.py
 	@printf "    AMDFWPATCH $(subst $(obj)/,,$(@))\n"
 	python3 -I $(src)/soc/amd/vermeer/patch_amdfw.py \
-		--vendor $(VERMEER_VENDOR_IMAGE) \
+		--vendor $(vermeer_amdfw) \
 		--size $(CONFIG_VERMEER_AMDFW_SIZE) \
 		--bios-bin $(PSP_BIOSBIN_FILE) \
 		--bios-bin-offset $(call get_fmap_value,FMAP_SECTION_BIOS_BIN_START) \
@@ -113,11 +121,18 @@ $(objcbfs)/bootblock.bin: $(obj)/amdfw.rom
 # region names in VERMEER_VENDOR_REGIONS.
 vendor_region_file = $(obj)/vendor_$(1).bin
 
+ifneq ($(vermeer_amdfw),$(VERMEER_VENDOR_IMAGE))
+$(obj)/vendor_%.bin: $(VERMEER_VENDOR_IMAGE)/%.bin $(obj)/fmap_config.h
+	@printf "    VENDOR     $*\n"
+	test "$$(wc -c < $<)" -eq $$(( $(call get_fmap_value,FMAP_SECTION_$*_SIZE) ))
+	cp $< $@
+else
 $(obj)/vendor_%.bin: $(VERMEER_VENDOR_IMAGE) $(obj)/fmap_config.h
 	@printf "    VENDOR     $*\n"
 	dd if=$(VERMEER_VENDOR_IMAGE) of=$@ bs=4096 status=none \
 		skip=$$(( $(call get_fmap_value,FMAP_SECTION_$*_START) / 4096 )) \
 		count=$$(( $(call get_fmap_value,FMAP_SECTION_$*_SIZE) / 4096 ))
+endif
 
 $(objcbfs)/bootblock.bin: $$(foreach r,$$(VERMEER_VENDOR_REGIONS),$$(call vendor_region_file,$$(r)))
 

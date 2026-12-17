@@ -554,10 +554,12 @@ config VERMEER_PCIE_SPEED_EXPERIMENT
 	  option is off.
 
 config VERMEER_VENDOR_IMAGE
-	string "Vendor firmware image to take the AMD PSP/BIOS directories from"
+	string "Vendor firmware image or extracted firmware directory"
 	default "../blobs/backup/mmio-read1.bin"
 	help
-	  A full 16 MiB image of the board's own flash chip. Everything below
+	  Supply a 16 MiB donor image or a directory containing amdfw.bin
+	  and the board-specific FMAP regions named <region>.bin. See
+	  util/ms7c02/extract-blobs.py for the MSI layout. Everything below
 	  VERMEER_AMDFW_SIZE (EFS, all PSP and BIOS directories, ABL, SMU, APCB,
 	  microcode, PSP NVRAM, APOB_NV) is copied into coreboot.rom unchanged,
 	  except for the APOB destination (type 0x61) and the BIOS reset image

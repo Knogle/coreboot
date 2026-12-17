@@ -145,8 +145,8 @@ def main():
 	a = ap.parse_args()
 
 	vendor = open(a.vendor, "rb").read()
-	if len(vendor) != 16 << 20:
-		sys.exit(f"{a.vendor}: expected a 16 MiB image, got {len(vendor)} bytes")
+	if not 0 < a.size <= 16 << 20 or len(vendor) not in (a.size, 16 << 20):
+		sys.exit(f"{a.vendor}: expected a 16 MiB image or a {a.size:#x}-byte AMDFW region")
 	biosbin = open(a.bios_bin, "rb").read()
 	if len(biosbin) > a.bios_bin_region_size:
 		sys.exit(f"bootblock image ({len(biosbin):#x}) exceeds BIOS_BIN region")
