@@ -1,0 +1,12 @@
+diff --git a/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformConsole.c b/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformConsole.c
+index 5e85a29..dfab8a4 100644
+--- a/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformConsole.c
++++ b/UefiPayloadPkg/Library/PlatformBootManagerLib/PlatformConsole.c
+@@ -389,7 +389,6 @@ AddDevicePathForOneSerialIoInstance (
+   DevicePath = AppendDevicePathNode (DevicePath, (EFI_DEVICE_PATH_PROTOCOL *)&gTerminalTypeDeviceNode);
+
+   EfiBootManagerUpdateConsoleVariable (ConOut, DevicePath, NULL);
+-  EfiBootManagerUpdateConsoleVariable (ConIn, DevicePath, NULL);
+   EfiBootManagerUpdateConsoleVariable (ErrOut, DevicePath, NULL);
+   return Status;
+ }
