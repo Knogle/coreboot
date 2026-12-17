@@ -5,6 +5,7 @@
 #include <amdblocks/cpu.h>
 #include <bootblock_common.h>
 #include <console/console.h>
+#include <post.h>
 #include <cpu/cpu.h>
 #include <cpu/amd/msr.h>
 #include <cpu/x86/tsc.h>
@@ -14,12 +15,22 @@
 
 asmlinkage void bootblock_c_entry(uint64_t base_timestamp)
 {
+	if (CONFIG(SOC_AMD_VERMEER))
+		post_code(0xb1);
 	enable_pci_mmconf();
+	if (CONFIG(SOC_AMD_VERMEER))
+		post_code(0xb2);
 	early_cache_setup();
+	if (CONFIG(SOC_AMD_VERMEER))
+		post_code(0xb3);
 	/* write_resume_eip() reads the ACPI PM registers to detect S3 resume. */
 	if (CONFIG(SOC_AMD_COMMON_BLOCK_ACPIMMIO_PM_IO_ACCESS))
 		enable_acpimmio_decode_pm04();
+	if (CONFIG(SOC_AMD_VERMEER))
+		post_code(0xb4);
 	write_resume_eip();
+	if (CONFIG(SOC_AMD_VERMEER))
+		post_code(0xb5);
 
 	if (CONFIG(VBOOT_STARTS_BEFORE_BOOTBLOCK))
 		boot_with_psp_timestamp(base_timestamp);
@@ -38,6 +49,8 @@ void bootblock_soc_early_init(void)
 
 void bootblock_soc_init(void)
 {
+	if (CONFIG(SOC_AMD_VERMEER))
+		post_code(0xb6);
 	u32 val = cpuid_eax(1);
 	printk(BIOS_DEBUG, "Family_Model: %08x\n", val);
 
@@ -47,6 +60,8 @@ void bootblock_soc_init(void)
 	}
 
 	fch_early_init();
+	if (CONFIG(SOC_AMD_VERMEER))
+		post_code(0xb7);
 
 	if (CONFIG(SOC_AMD_COMMON_BLOCK_ENABLE_CACHE_ON_RESUME) && acpi_is_wakeup_s3()) {
 		/*
