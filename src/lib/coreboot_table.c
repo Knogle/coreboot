@@ -672,7 +672,9 @@ void *write_tables(void)
 	uintptr_t cbtable_start;
 	uintptr_t cbtable_end;
 	size_t cbtable_size;
-	const size_t max_table_size = COREBOOT_TABLE_SIZE;
+	/* Reserve room for large CFR menus before serializing into CBMEM. */
+	const size_t max_table_size = CONFIG(DRIVERS_OPTION_CFR_LARGE_TABLE) ?
+		MAX(COREBOOT_TABLE_SIZE, 0x10000) : COREBOOT_TABLE_SIZE;
 
 	cbtable_start = (uintptr_t)cbmem_add(CBMEM_ID_CBTABLE, max_table_size);
 

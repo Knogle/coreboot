@@ -5,3 +5,10 @@ config DRIVERS_OPTION_CFR
 	bool "Support generating a CFR list of options"
 	select DRIVERS_EFI_VARIABLE_STORE if PAYLOAD_EDK2 && SMMSTORE
 	default y if DRIVERS_OPTION_CFR_ENABLED
+
+config DRIVERS_OPTION_CFR_LARGE_TABLE
+	bool
+	depends on DRIVERS_OPTION_CFR
+	help
+	  Reserve at least 64 KiB for the coreboot table on boards with
+	  extensive setup menus.
