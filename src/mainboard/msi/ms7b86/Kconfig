@@ -39,6 +39,14 @@ config MS7B86_EZDEBUG_HOLD
 	  seconds, so the sequence is visible even if a later crash resets the
 	  board.
 
+config MS7B86_PROBE_RESET
+	bool "Bring-up probe: reset at the first bootblock instruction"
+	default n
+	help
+	  Makes the bootblock trigger a full reset through port 0xcf9 before doing
+	  anything else. A board that reboots in a loop proves that the PSP loads and
+	  starts the coreboot bootblock. Only for bring-up.
+
 config SUPERIO_ADDR_BASE
 	hex
 	default 0x4e

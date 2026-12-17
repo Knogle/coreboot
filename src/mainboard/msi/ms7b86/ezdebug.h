@@ -9,7 +9,10 @@
 #define EZ_VGA		(1 << 2)
 #define EZ_BOOT		(1 << 3)
 
-/* Progress codes shown by coreboot. */
+/*
+ * Progress codes shown by coreboot. Before these, the bootblock's first assembly
+ * instructions show DRAM + BOOT (see include/mainboard/noncar.inc).
+ */
 #define EZ_STAGE_BOOTBLOCK	EZ_DRAM			/* bootblock C code runs */
 #define EZ_STAGE_FCH		(EZ_DRAM | EZ_VGA)	/* FCH early init done */
 #define EZ_STAGE_CONSOLE	EZ_VGA			/* serial console set up */
@@ -18,5 +21,6 @@
 #define EZ_STAGE_DONE		0			/* ramstage finished */
 
 void ez_debug_leds(unsigned int leds);
+void ms7b86_print_previous_post_codes(void);
 
 #endif

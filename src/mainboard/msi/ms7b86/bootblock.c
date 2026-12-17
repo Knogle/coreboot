@@ -83,6 +83,7 @@ void bootblock_mainboard_init(void)
 	lpc_set_wideio_range(0x0a20, 16);
 	lpc_set_wideio_range(0x0a30, 16);
 	ez_debug_leds(EZ_STAGE_CONSOLE);
+	ms7b86_print_previous_post_codes();
 	/* Check whether the assumed LED bank actually accepts GPIO writes. */
 	for (unsigned int pin = 97; pin <= 100; pin++)
 		printk(BIOS_INFO, "MS7B86 LED GPIO%u: mux %02x control %08x legacy %02x\n",
