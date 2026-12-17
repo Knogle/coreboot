@@ -28,6 +28,7 @@ def check(args, work):
     run(extract, args.donor, blobs)
     subprocess.run(["sha256sum", "--check", "SHA256SUMS"], cwd=blobs, check=True)
     run(extract, args.donor, blobs, error="File exists")
+    run(extract, "--check", blobs)
     raw = args.donor
     if raw.suffix.lower() == ".zip":
         with ZipFile(raw) as source:
@@ -41,6 +42,9 @@ def check(args, work):
         corrupt = work / "bad.zip"
         corrupt.write_bytes(b"bad")
         run(extract, corrupt, work / "rejected-zip", error="SHA-256 mismatch")
+    run(extract, "--check", raw)
+    (blobs / "MSI_TOP.bin").write_bytes(bytes(8192))
+    run(extract, "--check", blobs, error="MSI_TOP.bin")
     run(extract, args.donor, work / "same", "--saved-rom", raw, error="identical")
     run(extract, args.backup, work / "wrong", error="16 MiB")
     bad = work / "bad.rom"
@@ -52,9 +56,9 @@ def check(args, work):
 
     assemble = "assemble.py"
     image = work / "first.rom"
-    fallback = "--fallback-only"
-    run(assemble, args.upper, args.backup, image, fallback)
-    run(assemble, args.upper, args.backup, image, fallback, error="File exists")
+    mode = ["--from-build", args.cbfstool] if args.cbfstool else ["--fallback-only"]
+    run(assemble, args.upper, args.backup, image, *mode)
+    run(assemble, args.upper, args.backup, image, *mode, error="File exists")
     full = image.read_bytes()
     bank = 16 << 20
     backup = args.backup.read_bytes()
@@ -66,8 +70,16 @@ def check(args, work):
 
     bad.write_bytes(backup[bank:] + backup[:bank])
     rejected = work / "rejected.rom"
-    run(assemble, args.upper, bad, rejected, fallback, error="bank 0")
-    run(assemble, raw, args.backup, rejected, fallback, error="upper bank")
+    run(assemble, args.upper, bad, rejected, *mode, error="bank 0")
+    run(assemble, raw, args.backup, rejected, "--fallback-only", error="upper bank")
+    if args.cbfstool:
+        bad.write_bytes(full[bank:])
+        with bad.open("r+b") as upper:
+            upper.seek(0x1b00000 - bank)
+            upper.write(b"X")
+        run(assemble, bad, args.backup, rejected, *mode, error="slot a is not empty")
+        if full != args.image.read_bytes():
+            raise ValueError("Full image differs from the make output")
     if rejected.exists():
         raise ValueError("Rejected inputs left an image")
 
@@ -77,8 +89,13 @@ def main():
     parser.add_argument("donor", type=Path)
     parser.add_argument("backup", type=Path)
     parser.add_argument("upper", type=Path)
+    parser.add_argument("--cbfstool", type=Path, help="check the current make output")
+    parser.add_argument("--image", type=Path, help="32 MiB ms7c02.rom produced by make")
+    args = parser.parse_args()
+    if bool(args.cbfstool) != bool(args.image):
+        parser.error("specify --cbfstool and --image together")
     with tempfile.TemporaryDirectory() as work:
-        check(parser.parse_args(), Path(work))
+        check(args, Path(work))
     print("MS-7C02 extraction and offline assembly passed")
 
 
