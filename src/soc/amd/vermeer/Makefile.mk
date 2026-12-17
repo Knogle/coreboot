@@ -26,6 +26,7 @@ ramstage-y	+= memmap.c
 ramstage-y	+= pci_irq_routing.c
 ramstage-y	+= root_complex.c
 ramstage-y	+= usb.c
+all-$(CONFIG_VERMEER_IRQ_PROBE) += irq_probe.c
 ramstage-y	+= pcie_hide.c
 ramstage-$(CONFIG_VERMEER_CPU_EXTRAS) += cpu_extras.c
 ramstage-$(CONFIG_VERMEER_SMBIOS_DIMMS) += smbios_dimm.c

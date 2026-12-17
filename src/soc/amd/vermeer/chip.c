@@ -8,6 +8,7 @@
 #include <device/device.h>
 #include <device/pci.h>
 #include <drivers/amd/opensil/opensil.h>
+#include <soc/irq_probe.h>
 #include <soc/cpu.h>
 #include <soc/pci_windows.h>
 #include <soc/pci_devs.h>
@@ -47,8 +48,10 @@ static void soc_init(void *chip_info)
 {
 	default_dev_ops_root.write_acpi_tables = soc_acpi_write_tables;
 
+	vermeer_irq_probe("before AP release");
 	if (CONFIG(VERMEER_RELEASE_APS))
 		vermeer_release_aps();
+	vermeer_irq_probe("after AP release");
 
 	/* DXIO must not depend on inherited legacy I/O routing during reconfiguration. */
 	struct device *domain;
@@ -62,12 +65,15 @@ static void soc_init(void *chip_info)
 
 	vermeer_nbio_set_top_of_memory();
 	vermeer_init_interrupt_routing();
+	vermeer_irq_probe("after interrupt routing");
 	amd_opensil_silicon_init();
 	vermeer_check_external_links();
+	vermeer_irq_probe("after DXIO");
 
 	data_fabric_print_mmio_conf();
 
 	fch_init(chip_info);
+	vermeer_irq_probe("after fch_init");
 }
 
 static void soc_final(void *chip_info)

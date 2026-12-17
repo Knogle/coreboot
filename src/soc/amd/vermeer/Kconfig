@@ -117,6 +117,14 @@ config VERMEER_APOB_FULL_DUMP
 	  "APOBDUMP <offset>: <hex>" lines (about 15 s at 115200 baud), for
 	  feeding the real APOB into tools/emu_stock_pei.py.
 
+config VERMEER_IRQ_PROBE
+	bool "Probe maskable interrupt delivery in each coreboot stage"
+	default n
+	help
+	  Bisect where the BSP stops accepting fixed LAPIC interrupts: a private IDT,
+	  the LAPIC timer and a fixed self-IPI on vector 0x20, ~25 ms per probe,
+	  logged as "IRQ probe <where>". Everything is restored afterwards.
+
 config VERMEER_PCIE_DEBUG_DUMP
 	bool "Dump full PCIe link register state for the GPU, NVMe and chipset ports"
 	default n
