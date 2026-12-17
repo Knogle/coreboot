@@ -47,6 +47,9 @@ static uintptr_t get_psp_mmio_base(void)
 	for (size_t i = 0; i < iohc_count; i++) {
 		uint64_t reg64 = smn_read64(iohc[i].misc_smn_base | IOHC_MISC_PSP_MMIO_REG);
 
+		if (reg64 == UINT64_MAX)
+			continue;
+
 		if (!(reg64 & IOHC_MMIO_EN))
 			continue;
 
