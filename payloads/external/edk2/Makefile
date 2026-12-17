@@ -127,7 +127,10 @@ BUILD_STR += -D SECURE_BOOT_DEFAULT_ENABLE=TRUE
 endif
 endif
 # PCIEXP_SUPPORT_RESIZABLE_BARS = FALSE
-ifeq ($(CONFIG_PCIEXP_SUPPORT_RESIZABLE_BARS), y)
+# MS-7B86: coreboot sizes resizable BARs itself, behind a setup option. With this PCD
+# edk2 sets every such BAR to its largest size, even with the option off, and a BAR
+# that then does not fit below 4 GB is left unassigned (2026-11-12: amdgpu failed).
+ifeq ($(CONFIG_EDK2_RESIZE_BARS), y)
 BUILD_STR += --pcd gEfiMdeModulePkgTokenSpaceGuid.PcdPcieResizableBarSupport=TRUE
 endif
 # Preserve VRT bit in RTC_ADDRESS_REGISTER_D
