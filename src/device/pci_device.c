@@ -439,6 +439,12 @@ static void configure_adjustable_base(const struct device *dev,
 	       res->align, res->gran, res->limit);
 }
 
+/* Lets a mainboard turn Resizable BAR sizing off at run time, e.g. from a setup option. */
+__weak bool pci_rebar_allowed(const struct device *dev)
+{
+	return true;
+}
+
 /**
  * Read the base address registers for a given device.
  *
@@ -455,7 +461,7 @@ static void pci_read_bases(struct device *dev, unsigned int howmany)
 		resource = pci_get_resource(dev, index);
 
 		const bool is_pcie = pci_find_capability(dev, PCI_CAP_ID_PCIE) != 0;
-		if (CONFIG(PCIEXP_SUPPORT_RESIZABLE_BARS) && is_pcie)
+		if (CONFIG(PCIEXP_SUPPORT_RESIZABLE_BARS) && is_pcie && pci_rebar_allowed(dev))
 			configure_adjustable_base(dev, index, resource);
 
 		index += (resource->flags & IORESOURCE_PCI64) ? 8 : 4;
