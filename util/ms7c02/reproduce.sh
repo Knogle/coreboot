@@ -12,14 +12,20 @@ vboot=$(realpath "${VBOOT_SOURCE_DIR:-$root/3rdparty/vboot}")
 sdk=$(realpath "${XGCCPATH:-$root/util/crossgcc/xgcc/bin}")
 base=8a27e015824402bae3cc0e6092316a20452e12db
 history=$(realpath "${MS7C02_HISTORY:-$root}")
-head=$(git -C "$root" rev-parse HEAD)
-vb=$(git -C "$root" rev-parse "$head:3rdparty/vboot")
+
+# The CBFS config records Kconfig option order and the original board ID.
+# Replay the last source revision with that layout, including its defconfig.
+source_rev=3d8b1739a36eaac79f1f1f2e841dcb711f0bc060
+if ! git -C "$root" cat-file -e "$source_rev^{commit}" 2>/dev/null; then
+	echo "V37 replay requires the full review branch history through $source_rev" >&2
+	exit 1
+fi
+vb=$(git -C "$root" rev-parse "$source_rev:3rdparty/vboot")
 if ! git -C "$history" cat-file -e "$base^{commit}" 2>/dev/null; then
 	echo 'Set MS7C02_HISTORY to a local clone of the original GitLab port.' >&2
 	exit 1
 fi
 test "$(git -C "$history" rev-parse "$base:3rdparty/vboot")" = "$vb"
-git -C "$root" diff --quiet HEAD -- src configs util/ms7c02
 git -C "$vboot" cat-file -e "$vb^{commit}"
 
 verify() {
@@ -47,7 +53,7 @@ esac
 # genbuild_h.sh takes the date, revision and tree from HEAD. The original
 # measurements used the GitLab commit with local changes applied on top.
 mkdir "$out"
-printf 'source=%s\nmetadata=%s\nvboot=%s\n' "$head" "$base" "$vb" > "$out/revisions"
+printf 'source=%s\nmetadata=%s\nvboot=%s\n' "$source_rev" "$base" "$vb" > "$out/revisions"
 echo "profile=$profile" >> "$out/revisions"
 git clone -q --local --no-hardlinks --no-checkout "$root" "$out/work"
 cd "$out/work"
@@ -55,7 +61,7 @@ if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
 	git fetch -q --no-tags --no-recurse-submodules "$history" "$base"
 fi
 git checkout -q --detach "$base"
-git diff --no-ext-diff "$base" "$head" -- src configs | git apply -
+git diff --no-ext-diff "$base" "$source_rev" -- src configs | git apply -
 git clone -q --local --no-hardlinks --no-checkout "$vboot" 3rdparty/vboot
 git -C 3rdparty/vboot checkout -q --detach "$vb"
 cp "$fallback" UEFIPAYLOAD.fd
