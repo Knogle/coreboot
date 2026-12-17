@@ -15,6 +15,12 @@
 #define SMU_NUM_ARGS		6
 
 enum smu_message_id {
+	SMC_MSG_GET_SMU_VERSION = 0x02,
+	SMC_MSG_ENABLE_SMU_FEATURES = 0x03,
+	SMC_MSG_SET_POWERPLAY_ADDRESS = 0x05,
+	SMC_MSG_IMPORT_POWERPLAY = 0x10,
+	SMC_MSG_GET_TDP_TJMAX = 0x23,
+	SMC_MSG_SET_TCTL_LIMIT = 0x3e,
 	/* Confirmed in the installed 1.J5 SmuV11PeiVMR DXIO service wrapper. */
 	SMC_MSG_DXIO_SERVICE = 0x08,
 	/*
