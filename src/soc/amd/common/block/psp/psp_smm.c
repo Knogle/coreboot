@@ -53,6 +53,10 @@ void psp_clear_smm_flag(void)
  * this will also make sure that the PSP MMIO base will be cached in SMM before the OS takes
  * over so no SMN accesses will be needed during OS runtime.
  */
+__weak void psp_smm_info_result(bool success)
+{
+}
+
 int psp_notify_smm(void)
 {
 	msr_t msr;
@@ -94,6 +98,7 @@ int psp_notify_smm(void)
 
 	/* buffer's status shouldn't change but report it if it does */
 	psp_print_cmd_status(cmd_status, &buffer.header);
+	psp_smm_info_result(!cmd_status && !buffer.header.status);
 
 	return cmd_status;
 }
