@@ -17,10 +17,11 @@ ramstage-$(CONFIG_DRIVERS_OPTION_CFR) += ram_oc.c apcb_edit.c
 
 # Whole 4 KiB APCB areas: the board's saved DDR4-3733 settings and MSI's clean 1.J5.
 ifeq ($(CONFIG_DRIVERS_OPTION_CFR),y)
+MS7B86_APCB_DIR ?= ../blobs/apcb
 cbfs-files-y += apcb_saved.bin
-apcb_saved.bin-file := ../blobs/apcb/apcb_saved.bin
+apcb_saved.bin-file := $(MS7B86_APCB_DIR)/apcb_saved.bin
 apcb_saved.bin-type := raw
-apcb_stock.bin-file := ../blobs/apcb/apcb_stock.bin
+apcb_stock.bin-file := $(MS7B86_APCB_DIR)/apcb_stock.bin
 apcb_stock.bin-type := raw
 cbfs-files-y += apcb_stock.bin
 endif
