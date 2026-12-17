@@ -6,6 +6,7 @@
 #include <console/console.h>
 #include <cpu/amd/msr.h>
 #include <cpu/amd/mtrr.h>
+#include <cpu/x86/cache.h>
 #include <cpu/x86/smm.h>
 #include <cpu/x86/msr.h>
 #include <cpu/x86/mtrr.h>
@@ -167,6 +168,19 @@ void vermeer_release_aps(void)
 	const uint16_t *counter = (void *)(uintptr_t)(STUB_ADDR + AP_STUB_COUNTER);
 	unsigned int expected = 0;
 	struct stopwatch sw;
+
+	/* This map needs seven variable ranges plus one temporary ROM range. */
+	if (CONFIG(VERMEER_CCX_MASKED_ONLY) && cpuid_eax(1) == 0x00a20f12 &&
+	    get_top_of_mem_below_4gb() == 0xc0000000 &&
+	    get_top_of_mem_above_4gb() == 0x440000000ULL &&
+	    get_var_mtrr_count() >= 8) {
+		msr_t syscfg = rdmsr(SYSCFG_MSR);
+
+		disable_cache();
+		syscfg.lo &= ~SYSCFG_MSR_TOM2WB;
+		wrmsr(SYSCFG_MSR, syscfg);
+		enable_cache();
+	}
 
 	install_stub();
 
