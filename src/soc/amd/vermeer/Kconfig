@@ -188,6 +188,12 @@ config VERMEER_PCI_STOCK_VALUES
 	help
 	  Experiment for the missing maskable interrupts. See pci_stock.c.
 
+config VERMEER_STOCK_HANDOFF
+	bool "Replay stock ReadyToBoot steps (PSP BootDone via SMN, IRQ router) with IRQ probes"
+	default n
+	help
+	  Experiment for the missing maskable interrupts. See stock_handoff.c.
+
 config VERMEER_PSP_SMU_BARS
 	bool "Program the PSP/SMU MMIO BARs and PSP_ADDR MSR like stock PEI"
 	default n
@@ -197,6 +203,10 @@ config VERMEER_PSP_SMU_BARS
 
 config VERMEER_SKIP_PSP_BOOT_DONE
 	bool "Do not send PSP BootDone (it sync-floods the board)"
+	default n
+
+config VERMEER_PSP_BOOTDONE_TEST
+	bool "Send PSP BootDone, probe interrupts right after, then halt"
 	default n
 
 config VERMEER_APOB_NV_CACHE
