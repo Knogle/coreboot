@@ -47,6 +47,14 @@ void amd_apply_microcode_patch(void)
 		return;
 	}
 
+	/* The PSP or a preceding firmware stage may have installed a newer patch. */
+	msr = rdmsr(IA32_BIOS_SIGN_ID);
+	if (msr.lo >= ucode->patch_id) {
+		printk(BIOS_DEBUG, "microcode: current patch 0x%08x >= bundled 0x%08x\n",
+		       msr.lo, ucode->patch_id);
+		return;
+	}
+
 	msr.raw = (uintptr_t)ucode;
 
 	wrmsr(MSR_PATCH_LOADER, msr);
