@@ -4,6 +4,7 @@ ifeq ($(CONFIG_SOC_AMD_VERMEER),y)
 
 ramstage-y += apob.c
 ramstage-y += memmap.c
+ramstage-y += pci_windows.c
 ramstage-y += root_complex.c
 smm-y += root_complex.c
 
