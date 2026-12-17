@@ -21,10 +21,12 @@ ramstage-y	+= fch.c
 ramstage-y	+= io_init.c
 ramstage-y	+= mca.c
 ramstage-y	+= memmap.c
+ramstage-y	+= pci_irq_routing.c
 ramstage-y	+= root_complex.c
 ramstage-y	+= usb.c
 ramstage-y	+= pcie_hide.c
 ramstage-$(CONFIG_VERMEER_CPU_EXTRAS) += cpu_extras.c
+ramstage-y	+= apic_ext.c
 
 smm-y		+= gpio.c
 smm-y		+= root_complex.c
