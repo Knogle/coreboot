@@ -83,7 +83,7 @@ config MS7B86_FTPM_EXPERIMENT
 	  on this port. Automatic erasure of TPM storage defaults to disabled.
 
 config PAYLOAD_CONFIGFILE
-	default "$(top)/src/mainboard/msi/ms7b86/config_seabios"
+	default "src/mainboard/msi/ms7b86/config_seabios"
 
 config SEABIOS_LOCAL_PATCH
 	default "src/mainboard/msi/ms7b86/seabios-xhci.patch"
