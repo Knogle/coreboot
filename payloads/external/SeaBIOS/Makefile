@@ -4,6 +4,7 @@ TAG-$(CONFIG_SEABIOS_REVISION)=$(CONFIG_SEABIOS_REVISION_ID)
 
 project_git_repo=https://review.coreboot.org/seabios.git
 project_dir=seabios
+local_patch=$(if $(CONFIG_SEABIOS_LOCAL_PATCH),$(abspath ../../../$(CONFIG_SEABIOS_LOCAL_PATCH)))
 
 unexport KCONFIG_AUTOHEADER
 unexport KCONFIG_AUTOCONFIG
@@ -33,8 +34,14 @@ endif
 		git fetch; fi
 
 checkout: fetch
+ifneq ($(local_patch),)
+	cd seabios; if git apply --reverse --check "$(local_patch)" 2>/dev/null; then git apply --reverse "$(local_patch)"; fi
+endif
 	echo "    Checking out SeaBIOS revision $(TAG-y)"
 	cd seabios; git checkout master; git branch -D coreboot 2>/dev/null; git checkout -b coreboot $(TAG-y)
+ifneq ($(local_patch),)
+	cd seabios; git apply --check "$(local_patch)" && git apply "$(local_patch)"
+endif
 
 config: checkout
 	echo "    CONFIG     SeaBIOS $(TAG-y)"

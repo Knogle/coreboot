@@ -93,6 +93,12 @@ config PAYLOAD_CONFIGFILE
 	  SeaBIOS payload.  In general, if the option is used, the default
 	  would be "$(top)/src/mainboard/$(MAINBOARDDIR)/config_seabios"
 
+config SEABIOS_LOCAL_PATCH
+	string "Local SeaBIOS patch (optional)"
+	default ""
+	help
+	  Apply this patch to the selected SeaBIOS revision before building.
+
 config SEABIOS_BOOTORDER_FILE
 	string "SeaBIOS bootorder file"
 	default ""
