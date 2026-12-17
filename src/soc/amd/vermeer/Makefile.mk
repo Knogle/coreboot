@@ -31,6 +31,7 @@ ramstage-y	+= pcie_hide.c
 ramstage-$(CONFIG_VERMEER_CCX_SMU_TABLE) += ccx_table.c
 ramstage-$(CONFIG_VERMEER_FCH_IRQ_STOCK) += fch_irq_stock.c
 ramstage-$(CONFIG_VERMEER_SMU_DXE_REPLAY) += smu_dxe_replay.c
+ramstage-$(CONFIG_VERMEER_STOCK_READBACK) += stock_readback.c
 ramstage-$(CONFIG_VERMEER_CCX_PEI_SEQ) += ccx_pei_seq.c
 ramstage-$(CONFIG_VERMEER_FCH_STOCK_VALUES) += fch_stock.c
 ramstage-$(CONFIG_VERMEER_PCI_STOCK_VALUES) += pci_stock.c
