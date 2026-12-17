@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config SOC_AMD_VERMEER
+	bool
+	select ARCH_X86
+	select DRAM_SUPPORT_DDR4
+	select SOC_AMD_COMMON
+	select SOC_AMD_COMMON_BLOCK_DATA_FABRIC
+	select SOC_AMD_COMMON_BLOCK_PCI_MMCONF
+	select SSE2
+	help
+	  AMD Ryzen 5000 desktop processors (Vermeer, Family 19h Model 21h).
+
+if SOC_AMD_VERMEER
+
+config ECAM_MMCONF_BASE_ADDRESS
+	default 0xf8000000
+
+config ECAM_MMCONF_BUS_NUMBER
+	default 64
+
+config MAX_CPUS
+	default 32
+
+endif # SOC_AMD_VERMEER
