@@ -52,6 +52,27 @@ static void disable_sdhc(void *unused)
 		printk(BIOS_WARNING, "SD controller still visible after power down\n");
 }
 
+/* The controller mirrors its writable SSID at 0x4c into PCI config 0x2c. */
+#define HDA_SUBSYSTEM_ID	0x4c
+#define MS7C02_HDA_SSID		0xec021462
+
+static void configure_hda(void *unused)
+{
+	if (!CONFIG(MS7C02_DESKTOP_IO))
+		return;
+
+	struct device *dev = dev_find_device(PCI_VID_AMD, PCI_DID_AMD_FAM17H_MODEL70H_HDA,
+					     NULL);
+
+	if (!dev || !dev->enabled)
+		return;
+
+	/* H.40 enables HDA interrupt delivery before codec discovery. */
+	smn_clrsetbits32(NBIF_IRQ_ENABLE, 0, NBIF_HDA_IRQ);
+	printk(BIOS_DEBUG, "HDA: NBIF IRQ enable: %08x\n", smn_read32(NBIF_IRQ_ENABLE));
+	pci_write_config32(dev, HDA_SUBSYSTEM_ID, MS7C02_HDA_SSID);
+}
+
 static void enable_io_irqs(void *unused)
 {
 	/* MSI is enabled by the OS, but delivery also needs the NBIF gates. */
@@ -61,4 +82,5 @@ static void enable_io_irqs(void *unused)
 
 BOOT_STATE_INIT_ENTRY(BS_PRE_DEVICE, BS_ON_ENTRY, configure_desktop_io, NULL);
 BOOT_STATE_INIT_ENTRY(BS_PRE_DEVICE, BS_ON_ENTRY, disable_sdhc, NULL);
+BOOT_STATE_INIT_ENTRY(BS_DEV_ENABLE, BS_ON_ENTRY, configure_hda, NULL);
 BOOT_STATE_INIT_ENTRY(BS_DEV_INIT, BS_ON_EXIT, enable_io_irqs, NULL);

@@ -16,6 +16,7 @@ config MS7C02_DESKTOP_IO
 	bool "Use the MS-7C02 desktop I/O configuration"
 	depends on MS7C02_SERIAL_UPDATE
 	select ACPI_MOTHERBOARD_RESOURCES_CID
+	select AZALIA_HDA_CODEC_SUPPORT
 	help
 	  Disable NTB and the two optional PTDMA functions as on the
 	  Tomahawk Max II. Leave this off for Linux PTDMA use.
