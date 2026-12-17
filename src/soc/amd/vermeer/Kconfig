@@ -8,6 +8,7 @@ config SOC_AMD_VERMEER
 	select SOC_AMD_COMMON_BLOCK_DATA_FABRIC
 	select SOC_AMD_COMMON_BLOCK_DATA_FABRIC_DOMAIN
 	select SOC_AMD_COMMON_BLOCK_IOHC_CZN
+	select SOC_AMD_COMMON_BLOCK_NONCAR
 	select SOC_AMD_COMMON_BLOCK_PCI_MMCONF
 	select SSE2
 	help
@@ -23,5 +24,44 @@ config ECAM_MMCONF_BUS_NUMBER
 
 config MAX_CPUS
 	default 32
+
+config EARLY_RESERVED_DRAM_BASE
+	hex
+	default 0xa1ff000
+
+config EARLYRAM_BSP_STACK_SIZE
+	hex
+	default 0x1000
+
+config PSP_APOB_DRAM_ADDRESS
+	hex
+	default 0xa200000
+	help
+	  This must match the APOB destination in the AMD BIOS directory.
+
+config PSP_APOB_DRAM_SIZE
+	hex
+	default 0x40000
+
+config CBFS_MCACHE_SIZE
+	hex
+	default 0x2000
+
+config C_ENV_BOOTBLOCK_SIZE
+	hex
+	default 0x20000
+
+config ROMSTAGE_ADDR
+	hex
+	default 0xa280000
+
+config ROMSTAGE_SIZE
+	hex
+	default 0x80000
+
+config SMM_TSEG_SIZE
+	hex
+	default 0x800000 if HAVE_SMI_HANDLER
+	default 0x0
 
 endif # SOC_AMD_VERMEER

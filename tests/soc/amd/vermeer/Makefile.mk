@@ -11,3 +11,11 @@ vermeer-io-test-srcs += src/device/device_util.c tests/stubs/die.c tests/stubs/c
 vermeer-io-test-cflags += -Isrc/soc/amd/vermeer/include
 vermeer-io-test-cflags += -Isrc/soc/amd/common/block/include
 vermeer-io-test-cflags += -include tests/soc/amd/include/mock-pci.h
+
+tests-y += vermeer-apob-test
+
+vermeer-apob-test-srcs += tests/soc/amd/vermeer/apob-test.c
+vermeer-apob-test-srcs += src/soc/amd/vermeer/apob.c
+vermeer-apob-test-srcs += src/lib/memrange.c src/device/device_util.c tests/stubs/console.c
+vermeer-apob-test-cflags += -Isrc/soc/amd/vermeer/include
+vermeer-apob-test-cflags += -Isrc/soc/amd/common/block/include
