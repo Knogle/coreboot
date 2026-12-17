@@ -19,4 +19,14 @@ config SECURITY_CLEAR_DRAM_ON_REGULAR_BOOT
 	  This increases boot time depending on the amount of DRAM
 	  installed.
 
+config SECURITY_CLEAR_DRAM_PARALLEL
+	bool "Clear DRAM on all CPU cores"
+	default y if SOC_AMD_VERMEER
+	depends on PLATFORM_HAS_DRAM_CLEAR && PARALLEL_MP_AP_WORK && ARCH_RAMSTAGE_X86_32
+	help
+	  Split the DRAM clear into 2 MiB chunks that every CPU core takes from
+	  a shared counter, each with its own PAE page tables for memory above
+	  4 GiB. The boot CPU also takes chunks, so the clear completes even if
+	  the APs do not run.
+
 endmenu #Memory initialization
