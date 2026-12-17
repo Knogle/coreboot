@@ -184,7 +184,85 @@ static void update_apob_nv_hash(uint64_t hash, struct region_device *write_rdev)
 	}
 }
 
+/* Lets a mainboard keep the flash copy untouched, e.g. behind a setup option. */
+__weak bool apob_nv_update_allowed(void)
+{
+	return true;
+}
+
 /* Save APOB buffer to flash */
+/* Log which APOB entries changed since the copy in flash (16-byte group/type/instance/size headers). */
+static void log_apob_diff(const struct apob_base_header *ram, const struct apob_base_header *rom)
+{
+	const uint8_t *a = (const uint8_t *)ram, *b = (const uint8_t *)rom;
+	uint32_t off = ram->offset_of_first_entry;
+	unsigned int shown = 0;
+
+	if (rom->size != ram->size || rom->offset_of_first_entry != off) {
+		printk(BIOS_INFO, "APOB diff: size %x/%x first entry %x/%x (RAM/flash)\n",
+		       ram->size, rom->size, off, rom->offset_of_first_entry);
+		return;
+	}
+	if (off >= sizeof(*ram) && memcmp(a, b, off))
+		printk(BIOS_INFO, "APOB diff: base header (%x bytes)\n", off);
+
+	while (off <= ram->size - 16 && shown < 24) {
+		const uint32_t *e = (const uint32_t *)(a + off);
+		const uint32_t len = e[3];
+		uint32_t first = 0, count = 0;
+
+		if (len < 16 || len > ram->size - off) {
+			printk(BIOS_INFO, "APOB diff: stop at +%x (entry size %x)\n", off, len);
+			return;
+		}
+		for (uint32_t i = 0; i < len; i++) {
+			if (a[off + i] != b[off + i]) {
+				if (!count)
+					first = i;
+				count++;
+			}
+		}
+		if (count) {
+			printk(BIOS_INFO, "APOB diff: entry +%05x group %x type %x inst %x size %x: "
+			       "%u bytes differ, first at +%x\n", off, e[0], e[1], e[2], len,
+			       count, first);
+			shown++;
+		}
+		off += len;
+	}
+}
+
+#define APOB_NV_SECTOR	(4 * KiB)
+
+/*
+ * Rewrite only the flash sectors whose contents changed. Erasing the whole
+ * region takes about a second, and ABL changes only a few entries from one
+ * boot to the next. rom must be the current flash copy, of the same size.
+ * Returns the number of sectors rewritten, or -1 on a flash error.
+ */
+static int update_apob_changed_sectors(struct region_device *write_rdev,
+				       const struct apob_base_header *ram,
+				       const struct apob_base_header *rom)
+{
+	const uint8_t *const src = (const uint8_t *)ram;
+	const uint8_t *const old = (const uint8_t *)rom;
+	const size_t size = ram->size;
+	int n = 0;
+
+	for (size_t off = 0; off < size; off += APOB_NV_SECTOR) {
+		const size_t len = MIN(APOB_NV_SECTOR, size - off);
+
+		/* Compared before this sector is touched; later sectors are untouched. */
+		if (!memcmp(src + off, old + off, len))
+			continue;
+		if (rdev_eraseat(write_rdev, off, APOB_NV_SECTOR) < 0 ||
+		    rdev_writeat(write_rdev, src + off, off, len) < 0)
+			return -1;
+		n++;
+	}
+	return n;
+}
+
 static void soc_update_apob_cache(void *unused)
 {
 	struct apob_base_header *apob_rom = NULL;
@@ -194,7 +272,7 @@ static void soc_update_apob_cache(void *unused)
 	uint64_t ram_hash, nv_hash;
 
 	/* Nothing to update in case of S3 resume. */
-	if (acpi_is_wakeup_s3())
+	if (acpi_is_wakeup_s3() || !apob_nv_update_allowed())
 		return;
 
 	apob_src_ram = get_apob_dram_address();
@@ -229,6 +307,8 @@ static void soc_update_apob_cache(void *unused)
 		update_needed = true;
 	} else if (memcmp(apob_src_ram, apob_rom, apob_src_ram->size)) {
 		printk(BIOS_INFO, "APOB RAM copy differs from flash\n");
+		if (CONFIG(VERMEER_APOB_NV_CACHE))
+			log_apob_diff(apob_src_ram, apob_rom);
 		update_needed = true;
 	} else
 		printk(BIOS_DEBUG, "APOB valid copy is already in flash\n");
@@ -246,6 +326,24 @@ static void soc_update_apob_cache(void *unused)
 		return;
 
 	timestamp_add_now(TS_AMD_APOB_ERASE_START);
+
+	if (CONFIG(VERMEER_APOB_NV_CACHE) && !CONFIG(SOC_AMD_COMMON_BLOCK_APOB_HASH) &&
+	    apob_rom != NULL &&
+	    apob_rom->size == apob_src_ram->size &&
+	    apob_src_ram->size <= DEFAULT_MRC_CACHE_SIZE) {
+		timestamp_add_now(TS_AMD_APOB_WRITE_START);
+		const int n = update_apob_changed_sectors(&write_rdev, apob_src_ram, apob_rom);
+		if (n < 0) {
+			printk(BIOS_ERR, "APOB flash sector update failed\n");
+			return;
+		}
+		cmos_write(0x5A, 0x86);
+		cmos_write(0xA5, 0x87);
+		timestamp_add_now(TS_AMD_APOB_END);
+		printk(BIOS_INFO, "Updated APOB in flash: %d of %zu sectors rewritten\n",
+		       n, DIV_ROUND_UP((size_t)apob_src_ram->size, APOB_NV_SECTOR));
+		return;
+	}
 
 	/* write data to flash region */
 	if (rdev_eraseat(&write_rdev, 0, DEFAULT_MRC_CACHE_SIZE) < 0) {
