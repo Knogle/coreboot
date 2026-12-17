@@ -36,7 +36,7 @@ elif [ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" = "true" ]; then
 	TREE_REV="$(get_git_head_data %t)"
 	TIMESOURCE=git
 	DATE="$(get_git_head_data %ct)"
-	VERSION="$(git describe)"
+	VERSION="$(git describe --always)"
 	MAJOR_VER="$(echo "${VERSION}" | sed -n 's/^0*\([0-9]*\)\.0*\([0-9]*\).*/\1/p')"
 	MINOR_VER="$(echo "${VERSION}" | sed -n 's/^0*\([0-9]*\)\.0*\([0-9]*\).*/\2/p')"
 else
