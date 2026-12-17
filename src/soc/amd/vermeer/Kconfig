@@ -83,12 +83,24 @@ config CHIPSET_DEVICETREE
 	string
 	default "soc/amd/vermeer/chipset.cb"
 
+config VERMEER_VENDOR_IMAGE
+	string "Vendor firmware image or extracted firmware directory"
+	default "../blobs/backup/mmio-read1.bin"
+	help
+	  Supply a 16 MiB donor image or a directory containing amdfw.bin
+	  and the board-specific FMAP regions named <region>.bin. See
+	  util/ms7c02/extract-blobs.py for the MSI layout. Everything below
+	  VERMEER_AMDFW_SIZE (EFS, all PSP and BIOS directories, ABL, SMU, APCB,
+	  microcode, PSP NVRAM, APOB_NV) is copied into coreboot.rom unchanged,
+	  except for the APOB destination (type 0x61) and the BIOS reset image
+	  (type 0x62) entries, which are pointed at coreboot.
+
 config VERMEER_RELEASE_APS
 	bool "Release the APs through SMU::PWR::THREAD_ENABLE before MP init"
 	default n
 	help
-	  On Zen 3 the APs stay in reset until their THREAD_ENABLE bit is set; they then
-	  start at the BSP's reset vector. A stub synchronizes their memory-routing
+	  On Zen 3 the APs stay in reset until their THREAD_ENABLE bit is set.
+	  They start at the BSP's reset vector. A stub synchronizes their memory-routing
 	  registers and waits for coreboot's MP startup callback to send them to the
 	  SIPI trampoline.
 
@@ -96,9 +108,9 @@ config VERMEER_NATIVE_DXIO
 	bool "Native DXIO 3.1 initialization for Vermeer"
 	default n
 	help
-	  Upload the recovered single-x16 / PCIe-M.2 topology and run DXIO using the
-	  installed vendor's mailbox sequence. Restricted to A20F12 and DXIO 3.1.
-	  Handles the common AM4 PERST GPIO but not additional CPM reset callbacks.
+	  Configure the graphics, M.2 and chipset links through the SMU mailbox.
+	  This requires CPUID 0xa20f12 and DXIO 3.1. The driver handles the
+	  common AM4 PERST GPIO. Additional CPM reset callbacks are unsupported.
 	  Keep a recovery image available when testing a new lane assignment.
 
 config VERMEER_DXIO_DMA_BASE
@@ -114,8 +126,8 @@ config VERMEER_APOB_FULL_DUMP
 	default n
 	help
 	  Prints every byte of the APOB at CONFIG_PSP_APOB_DRAM_ADDRESS as
-	  "APOBDUMP <offset>: <hex>" lines (about 15 s at 115200 baud), for
-	  feeding the real APOB into tools/emu_stock_pei.py.
+	  "APOBDUMP <offset>: <hex>" lines. This takes about 15 seconds at
+	  115200 baud.
 
 config VERMEER_IRQ_PROBE
 	bool "Probe maskable interrupt delivery in each coreboot stage"
@@ -171,11 +183,11 @@ config VERMEER_SMU_DXE_REPLAY
 	  Experiment for the missing maskable interrupts. See smu_dxe_replay.c.
 
 config VERMEER_STOCK_READBACK
-	bool "Read back every register stock firmware writes and print differences"
+	bool "Compare registers with the vendor firmware trace"
 	default n
 	help
-	  Debug: tables from an emulated stock boot (tools/gen_readback.py). See
-	  stock_readback.c.
+	  Print differences from the recorded register values in
+	  stock_readback_table.h for debugging.
 
 config VERMEER_CCX_MASKED_ONLY
 	bool "Apply only the masked Zen 3 CCX register sequence"
@@ -238,10 +250,10 @@ config VERMEER_ACPI_ENABLED_AT_BOOT
 	  the OS then never has to request the ACPI mode switch.
 
 config VERMEER_NBIO_IOAPIC
-	bool "Enable the NBIO (IOMMU) IO-APIC at GNB_IO_APIC_ADDR like stock PEI"
+	bool "Enable the NBIO I/O APIC"
 	default n
 	help
-	  Needed in ACPI mode: the DSDT _PRT routes PCIe INTx to GSI 24 and up.
+	  The ACPI routing table uses GSIs 24 and above for PCIe INTx.
 
 config VERMEER_NBIF_STOCK
 	bool "Program NBIF/IOHC/SION/IOAGR registers to their stock values"
@@ -269,18 +281,18 @@ config VERMEER_CCX_MASKED_TABLE
 	  B565D4-V1L port. Logs "CCX masked table:" with per-CPU exact counts.
 
 config VERMEER_CPU_EXTRAS
-	bool "CPU extras: CPPC frequencies and checks, IOMMU report (cpu_extras.c)"
+	bool "Report CPPC frequencies and IOMMU status"
 	default n
 	help
-	  Logs "Vermeer extras:" lines with read-backs so a step that does not
-	  apply cleanly is visible.
+	  Read the CPPC capability registers and log the IOMMU configuration.
 
 config VERMEER_CPU_BRAND
-	bool "Write the CPU brand string from SMU message 0x0d (C0010030..35)"
+	bool "Set the CPU brand string from the SMU"
 	default n
 	depends on VERMEER_CPU_EXTRAS
 	help
-	  Linux printed "AMD 19/21": the CPUID brand string was empty.
+	  Populate the processor name MSRs from SMU message 0x0d so that
+	  CPUID reports the processor model to the operating system.
 
 config VERMEER_ACPI_CPPC
 	bool "Generate MSR-based ACPI _CPC for amd_pstate"
@@ -552,18 +564,6 @@ config VERMEER_PCIE_SPEED_EXPERIMENT
 	  fails. The chipset port is never touched, so SATA boot survives a failed
 	  experiment. Diagnostic only; the normal boot flow is unchanged when the
 	  option is off.
-
-config VERMEER_VENDOR_IMAGE
-	string "Vendor firmware image or extracted firmware directory"
-	default "../blobs/backup/mmio-read1.bin"
-	help
-	  Supply a 16 MiB donor image or a directory containing amdfw.bin
-	  and the board-specific FMAP regions named <region>.bin. See
-	  util/ms7c02/extract-blobs.py for the MSI layout. Everything below
-	  VERMEER_AMDFW_SIZE (EFS, all PSP and BIOS directories, ABL, SMU, APCB,
-	  microcode, PSP NVRAM, APOB_NV) is copied into coreboot.rom unchanged,
-	  except for the APOB destination (type 0x61) and the BIOS reset image
-	  (type 0x62) entries, which are pointed at coreboot.
 
 config VERMEER_AMDFW_SIZE
 	hex
