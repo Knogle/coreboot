@@ -9,6 +9,9 @@
 Device (AAHB)
 {
 	Name (_HID, "AAHB0000")
+#if CONFIG(ACPI_MOTHERBOARD_RESOURCES_CID)
+	Name (_CID, EisaId ("PNP0C02"))
+#endif
 	Name (_UID, 0x0)
 	Name (_CRS, ResourceTemplate()
 	{
@@ -308,6 +311,9 @@ Device (I2C3)
 Device (MISC)
 {
 	Name (_HID, "AMD0040")
+#if CONFIG(ACPI_MOTHERBOARD_RESOURCES_CID)
+	Name (_CID, EisaId ("PNP0C02"))
+#endif
 	Name (_UID, 0x3)
 	Name (_CRS, ResourceTemplate() {
 		Memory32Fixed (ReadWrite, ACPIMMIO_MISC_BASE, 0x100)

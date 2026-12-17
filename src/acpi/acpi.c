@@ -346,6 +346,10 @@ static void acpi_ssdt_write_cbtable(void)
 
 	acpigen_write_device("CTBL");
 	acpigen_write_coreboot_hid(COREBOOT_ACPI_ID_CBTABLE);
+	if (CONFIG(ACPI_MOTHERBOARD_RESOURCES_CID)) {
+		acpigen_write_name("_CID");
+		acpigen_emit_eisaid("PNP0C02");
+	}
 	acpigen_write_name_integer("_UID", 0);
 	if (CONFIG(EC_GOOGLE_CHROMEEC))
 		acpigen_write_STA(ACPI_STATUS_DEVICE_ALL_ON);

@@ -6,6 +6,12 @@ config ACPI_AMD_HARDWARE_SLEEP_VALUES
 	  Provide common definitions for AMD hardware PM1_CNT register sleep
 	  values.
 
+config ACPI_MOTHERBOARD_RESOURCES_CID
+	bool
+	help
+	  Add PNP0C02 as a compatible ID to devices that describe reserved
+	  memory when no driver for the primary hardware ID is available.
+
 config ACPI_CPU_STRING
 	string
 	default "CP%02X"
