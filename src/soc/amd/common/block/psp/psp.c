@@ -145,6 +145,11 @@ static void psp_notify_boot_done(void *unused)
 		}
 	};
 
+	if (CONFIG(VERMEER_SKIP_PSP_BOOT_DONE)) {
+		/* Some Vermeer systems report a sync flood on BootDone. */
+		printk(BIOS_INFO, "PSP: BootDone skipped (VERMEER_SKIP_PSP_BOOT_DONE)\n");
+		return;
+	}
 	printk(BIOS_DEBUG, "PSP: Notify that POST is finishing... ");
 
 	cmd_status = send_psp_command(MBOX_BIOS_CMD_BOOT_DONE, &buffer);
