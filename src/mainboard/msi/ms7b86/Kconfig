@@ -32,7 +32,11 @@ config MAINBOARD_SMBIOS_PRODUCT_NAME
 	default "B450 GAMING PLUS (MS-7B86)"
 
 config FMDFILE
+	default "src/mainboard/msi/ms7b86/board-ftpm.fmd" if MS7B86_FTPM_EXPERIMENT
 	default "src/mainboard/msi/ms7b86/board.fmd"
+
+config OVERRIDE_DEVICETREE
+	default "overridetree-ftpm.cb" if MS7B86_FTPM_EXPERIMENT
 
 config DEVICETREE
 	default "devicetree.cb"
@@ -56,5 +60,26 @@ config MS7B86_PROBE_RESET
 config SUPERIO_ADDR_BASE
 	hex
 	default 0x4e
+
+config AMD_FTPM_AUTO_RECOVERY
+	default n if MS7B86_FTPM_EXPERIMENT
+
+config MS7B86_FTPM_EXPERIMENT
+	bool "Experimental AMD fTPM and PSP flash service"
+	default n
+	depends on HAVE_SMI_HANDLER && PAYLOAD_EDK2
+	select SOC_AMD_COMMON_BLOCK_PSP_SMI
+	select AMD_CRB_FTPM
+	# edk2 drives the fTPM through UefiPayloadPkg's Tpm2InstanceLibAmdFtpm (local
+	# edk2 change) for measured boot; set EDK2_DISABLE_TPM to turn that off.
+	select VERMEER_SMI_TRACE
+	select VERMEER_IOHC_SMI_ENABLE
+	select VERMEER_IOHC_SMI_EOI
+	select VERMEER_FCH_PM_STOCK_SMM
+	select VERMEER_FCH_SMITRIG_STOCK
+	help
+	  Build the fTPM bring-up image with PSP SMI flash servicing. Requires
+	  board-ftpm.fmd and overridetree-ftpm.cb. SMI routing is not yet validated
+	  on this port. Automatic erasure of TPM storage defaults to disabled.
 
 endif

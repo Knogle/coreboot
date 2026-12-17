@@ -1,0 +1,9 @@
+## SPDX-License-Identifier: GPL-2.0-only
+
+chip soc/amd/vermeer
+	device domain 0 on end
+	chip drivers/amd/ftpm
+		# PSP base fd200000 + mailbox 10570 - a0.
+		device mmio 0xfd2104d0 on end
+	end
+end

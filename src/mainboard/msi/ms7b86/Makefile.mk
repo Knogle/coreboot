@@ -10,6 +10,8 @@ romstage-y += romstage.c
 ramstage-y += mainboard.c
 ramstage-y += promontory_xhci.c
 ramstage-y += setup.c
+ramstage-$(CONFIG_MS7B86_FTPM_EXPERIMENT) += ftpm.c
+smm-$(CONFIG_MS7B86_FTPM_EXPERIMENT) += ftpm.c
 romstage-$(CONFIG_DRIVERS_OPTION_CFR) += ram_oc.c apcb_edit.c
 ramstage-$(CONFIG_DRIVERS_OPTION_CFR) += ram_oc.c apcb_edit.c
 
@@ -26,3 +28,7 @@ ramstage-$(CONFIG_DRIVERS_OPTION_CFR) += cfr.c
 
 # Keep the board ID areas from the vendor image for the Flash BIOS button.
 VERMEER_VENDOR_REGIONS := MSI_ID MSI_TOP
+
+ifeq ($(CONFIG_MS7B86_FTPM_EXPERIMENT),y)
+VERMEER_AMDFW_REGIONS := AMDFW PSP_NVRAM PSP_RPMC_NVRAM AMDFW_GAP RW_MRC_CACHE AMDFW_HI
+endif
