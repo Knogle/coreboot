@@ -1,0 +1,236 @@
+diff --git a/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.c b/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.c
+index 82b375f..4d68676 100644
+--- a/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.c
++++ b/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.c
+@@ -9,6 +9,8 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ **/
+
+ #include <Library/NestedInterruptTplLib.h>
++#include <Library/IoApicLib.h>
++#include <Register/IoApic.h>
+ #include <Library/Ms7c02Trace.h>
+
+ #include "LocalApicTimerDxe.h"
+@@ -47,6 +49,107 @@ volatile UINT64  mTimerPeriod = 0;
+ STATIC volatile UINTN  mLapicTicks;
+ STATIC UINTN           mTraceSamples;
+
++//
++// The MS-7C02 MADT routes IRQ0 to GSI 2. Use the existing timer handler
++// and EOI path. Only claim an unused, masked entry on the BSP.
++//
++#define PIT_GSI       2
++#define PIT_RTE       (IO_APIC_REDIRECTION_TABLE_ENTRY_INDEX + 2 * PIT_GSI)
++#define PIT_CLOCK_HZ  1193182U
++
++STATIC BOOLEAN  mPitSelected;
++STATIC BOOLEAN  mPitActive;
++STATIC UINT32   mSavedLow;
++STATIC UINT32   mSavedHigh;
++
++STATIC
++VOID
++StopPit (
++  VOID
++  )
++{
++  if (mPitActive) {
++    IoApicEnableInterrupt (PIT_GSI, FALSE);
++    IoWrite8 (0x43, 0x30);
++    IoApicWrite (PIT_RTE + 1, mSavedHigh);
++    IoApicWrite (PIT_RTE, mSavedLow);
++    mPitActive = FALSE;
++    MS7_TRACE ("pit.stopped", mLapicTicks);
++  }
++}
++
++STATIC
++VOID
++SetPitPeriod (
++  IN UINT64  Period
++  )
++{
++  UINT64  Count;
++
++  if (Period == 0) {
++    StopPit ();
++    mTimerPeriod = 0;
++    return;
++  }
++
++  Count = DivU64x32 (MultU64x32 (MIN (Period, 550000), PIT_CLOCK_HZ) + 5000000, 10000000);
++  Count = MIN (MAX (Count, 2), 65536);
++  IoApicConfigureInterrupt (PIT_GSI, LOCAL_APIC_TIMER_VECTOR, IO_APIC_DELIVERY_MODE_FIXED, FALSE, TRUE);
++  IoWrite8 (0x43, 0x36);
++  IoWrite8 (0x40, (UINT8)Count);
++  IoWrite8 (0x40, (UINT8)(Count >> 8));
++  mTimerPeriod = DivU64x32 (MultU64x32 (Count, 10000000) + PIT_CLOCK_HZ / 2, PIT_CLOCK_HZ);
++  mPitActive   = TRUE;
++  IoApicEnableInterrupt (PIT_GSI, TRUE);
++}
++
++STATIC
++BOOLEAN
++TryPit (
++  VOID
++  )
++{
++  UINT64  Start;
++  UINTN   Before;
++  UINTN   Ticks;
++  UINT32  Version;
++
++  Version = IoApicRead (IO_APIC_VERSION_REGISTER_INDEX);
++  MS7_TRACE ("pit.ioapic", Version);
++  if ((Version == MAX_UINT32) || (((Version >> 16) & 0xFF) < PIT_GSI) ||
++      !GetInterruptState () || ((IoRead8 (0x21) & BIT0) == 0)) {
++    return FALSE;
++  }
++
++  mSavedLow  = IoApicRead (PIT_RTE);
++  mSavedHigh = IoApicRead (PIT_RTE + 1);
++  MS7_TRACE ("pit.saved", mSavedLow);
++  if ((mSavedLow & BIT16) == 0) {
++    return FALSE;
++  }
++
++  //
++  // H.40 programs divisor 1193. Count actual interrupts before exposing
++  // this timer to DXE. Allow about 20 ms on the 5950X at 3.4 GHz.
++  //
++  Before = mLapicTicks;
++  Start  = AsmReadTsc ();
++  SetPitPeriod (10000);
++  while ((AsmReadTsc () - Start < 68000000) && (mLapicTicks - Before < 12)) {
++    CpuPause ();
++  }
++
++  Ticks = mLapicTicks - Before;
++  MS7_TRACE ("pit.cycles", AsmReadTsc () - Start);
++  MS7_TRACE ("pit.ticks", Ticks);
++  if (Ticks < 6) {
++    SetPitPeriod (0);
++    return FALSE;
++  }
++
++  return TRUE;
++}
++
+ //
+ // Take a bounded number of snapshots outside the interrupt handler.
+ // An advancing counter alone does not establish interrupt delivery.
+@@ -206,11 +309,22 @@ TimerDriverSetTimerPeriod (
+   UINT32  TimerFrequency;
+   UINT32  DivideValue = 1;
+
++  if (mPitSelected) {
++    SetPitPeriod (TimerPeriod);
++    return EFI_SUCCESS;
++  }
++
+   if (TimerPeriod == 0) {
+     //
+     // Disable timer interrupt for a TimerPeriod of 0
+     //
+     DisableApicTimerInterrupt ();
++    if ((mTimerPeriod != 0) && (GetApicMode () == LOCAL_APIC_MODE_XAPIC)) {
++      //
++      // Stop the periodic count only after masking a timer we started.
++      //
++      MmioWrite32 (GetLocalApicBaseAddress () + XAPIC_TIMER_INIT_COUNT_OFFSET, 0);
++    }
+   } else {
+     TimerFrequency = PcdGet32 (PcdFSBClock) / (UINT32)DivideValue;
+
+@@ -308,7 +422,7 @@ TimerDriverGenerateSoftInterrupt (
+ {
+   EFI_TPL  OriginalTPL;
+
+-  if (GetApicTimerInterruptState ()) {
++  if (mPitActive || GetApicTimerInterruptState ()) {
+     //
+     // Invoke the registered handler
+     //
+@@ -368,6 +482,38 @@ TimerDriverInitialize (
+   //
+   // Force the timer to be disabled
+   //
++  // Sample the boot CPU before enabling the timer. Do not write any MSRs.
++  {
++    UINT32  Signature;
++
++    AsmCpuid (1, &Signature, NULL, NULL, NULL);
++    MS7_TRACE ("ccx.cpuid", Signature);
++    if (Signature == 0x00A20F12) {
++      MS7_TRACE ("ccx.c0010015", AsmReadMsr64 (0xC0010015));
++      MS7_TRACE ("ccx.c0010400", AsmReadMsr64 (0xC0010400));
++      MS7_TRACE ("ccx.c0010402", AsmReadMsr64 (0xC0010402));
++      MS7_TRACE ("ccx.c0010406", AsmReadMsr64 (0xC0010406));
++      MS7_TRACE ("ccx.c0011002", AsmReadMsr64 (0xC0011002));
++      MS7_TRACE ("ccx.c00110dc", AsmReadMsr64 (0xC00110DC));
++      MS7_TRACE ("ccx.c00110de", AsmReadMsr64 (0xC00110DE));
++      MS7_TRACE ("ccx.c0011020", AsmReadMsr64 (0xC0011020));
++      MS7_TRACE ("ccx.c0011021", AsmReadMsr64 (0xC0011021));
++      MS7_TRACE ("ccx.c0011029", AsmReadMsr64 (0xC0011029));
++      MS7_TRACE ("ccx.c001102a", AsmReadMsr64 (0xC001102A));
++      MS7_TRACE ("ccx.c001102c", AsmReadMsr64 (0xC001102C));
++      MS7_TRACE ("ccx.c001102d", AsmReadMsr64 (0xC001102D));
++      MS7_TRACE ("ccx.c001102e", AsmReadMsr64 (0xC001102E));
++      MS7_TRACE ("ccx.c00110e2", AsmReadMsr64 (0xC00110E2));
++      MS7_TRACE ("ccx.c00110e5", AsmReadMsr64 (0xC00110E5));
++      MS7_TRACE ("ccx.c00110e7", AsmReadMsr64 (0xC00110E7));
++      MS7_TRACE ("ccx.c00110e8", AsmReadMsr64 (0xC00110E8));
++      MS7_TRACE ("ccx.c00110e9", AsmReadMsr64 (0xC00110E9));
++      MS7_TRACE ("ccx.c00110ea", AsmReadMsr64 (0xC00110EA));
++      MS7_TRACE ("ccx.c0011093", AsmReadMsr64 (0xC0011093));
++      MS7_TRACE ("ccx.c0011097", AsmReadMsr64 (0xC0011097));
++    }
++  }
++
+   MS7_TRACE ("lapic.mode", GetApicMode ());
+   MS7_TRACE ("lapic.clock", PcdGet32 (PcdFSBClock));
+   Status = TimerDriverSetTimerPeriod (&mTimer, 0);
+@@ -388,7 +534,15 @@ TimerDriverInitialize (
+   //
+   // Force the timer to be enabled at its default period
+   //
+-  Status = TimerDriverSetTimerPeriod (&mTimer, DEFAULT_TIMER_TICK_DURATION);
++  if (EFI_ERROR (Status)) {
++    return Status;
++  }
++
++  mPitSelected = TryPit ();
++  MS7_TRACE ("pit.selected", mPitSelected);
++  if (!mPitSelected) {
++    Status = TimerDriverSetTimerPeriod (&mTimer, DEFAULT_TIMER_TICK_DURATION);
++  }
+   MS7_TRACE ("lapic.set", Status);
+   MS7_TRACE ("lapic.period", mTimerPeriod);
+   MS7_TRACE ("lapic.init", GetApicTimerInitCount ());
+@@ -405,6 +559,10 @@ TimerDriverInitialize (
+                   &mTimer,
+                   NULL
+                   );
++  if (EFI_ERROR (Status)) {
++    TimerDriverSetTimerPeriod (&mTimer, 0);
++  }
++
+   MS7_TRACE ("lapic.install", Status);
+   TraceLocalTimer ();
+   ASSERT_EFI_ERROR (Status);
+diff --git a/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.inf b/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.inf
+index 8c069a4..e561495 100644
+--- a/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.inf
++++ b/OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.inf
+@@ -22,9 +22,11 @@
+   MdePkg/MdePkg.dec
+   UefiCpuPkg/UefiCpuPkg.dec
+   OvmfPkg/OvmfPkg.dec
++  PcAtChipsetPkg/PcAtChipsetPkg.dec
+
+ [LibraryClasses]
+   IoLib
++  IoApicLib
+   UefiBootServicesTableLib
+   BaseLib
+   DebugLib
