@@ -1,0 +1,29 @@
+diff --git a/MdeModulePkg/Bus/Usb/UsbKbDxe/EfiKey.c b/MdeModulePkg/Bus/Usb/UsbKbDxe/EfiKey.c
+index a410fee..aec690e 100644
+--- a/MdeModulePkg/Bus/Usb/UsbKbDxe/EfiKey.c
++++ b/MdeModulePkg/Bus/Usb/UsbKbDxe/EfiKey.c
+@@ -77,6 +77,7 @@ USBKeyboardDriverBindingSupported (
+ {
+   EFI_STATUS           Status;
+   EFI_USB_IO_PROTOCOL  *UsbIo;
++  EFI_USB_DEVICE_DESCRIPTOR  DeviceDescriptor;
+
+   //
+   // Check if USB I/O Protocol is attached on the controller handle.
+@@ -99,8 +100,16 @@ USBKeyboardDriverBindingSupported (
+   //
+   Status = EFI_SUCCESS;
+
++  //
++  // PiKVM's composite gadget emits an input transition during the UEFI
++  // hand-off.  Keep it out of SimpleTextIn without affecting other keyboards.
++  //
+   if (!IsUSBKeyboard (UsbIo)) {
+     Status = EFI_UNSUPPORTED;
++  } else if (!EFI_ERROR (UsbIo->UsbGetDeviceDescriptor (UsbIo, &DeviceDescriptor)) &&
++             (DeviceDescriptor.IdVendor == 0x1D6B) &&
++             (DeviceDescriptor.IdProduct == 0x0104)) {
++    Status = EFI_UNSUPPORTED;
+   }
+
+   gBS->CloseProtocol (
