@@ -150,11 +150,25 @@ config VERMEER_PCIE_MAX_SPEED
 	  Leave the port type bits unchanged. Only the chipset uses the
 	  Promontory link type.
 
+config VERMEER_CCX_SMU_TABLE
+	bool "Program the stock AmdCcxZen3Dxe core table (SMU msg 0x09 -> C0011076/77)"
+	default n
+	help
+	  Experiment for the missing maskable interrupts: replicate the stock DXE
+	  core table load on every core after MP init, with interrupt probes before
+	  and after. See ccx_table.c.
+
 config VERMEER_FCH_IRQ_STOCK
 	bool "Apply stock FCH legacy-interrupt settings and dump the PIT/HPET/IRQ-router state"
 	default n
 	help
 	  Experiment: PIT IRQ0 never reaches the 8259. See fch_irq_stock.c.
+
+config VERMEER_CCX_PEI_SEQ
+	bool "Replay the stock AmdCcxZen3Pei MSR sequence (with pulses) and PEI SMU msgs"
+	default n
+	help
+	  Experiment for the missing maskable interrupts. See ccx_pei_seq.c.
 
 config VERMEER_FCH_STOCK_VALUES
 	bool "Write stock FCH PM/SMI/misc values one by one with IRQ probes"
@@ -205,6 +219,24 @@ config VERMEER_NBIF_STOCK
 	help
 	  Values from a real stock boot (nbif_stock_table.h). Targets the I/O-die
 	  devices behind the internal bridges that cannot DMA under coreboot.
+
+config VERMEER_CCX_STOCK_DXE
+	bool "Apply the stock AmdCcxZen3Dxe MSR writes (core C6, FSRM, C-state base)"
+	default y
+	depends on VERMEER_CCX_PEI_SEQ
+	help
+	  C0010296 core C6 enable bits, C-state I/O base 0x413 with a stock
+	  two-entry _CST (C1, C2 = CC6), C0011023 bit 49, C00110DF bit 36 (makes
+	  CPUID report FSRM) and C0011000 = 0, each read back against the stock
+	  value ("CCX stock DXE:" lines). Also sets CPUID 7 EBX bit 9 (ERMS).
+
+config VERMEER_CCX_MASKED_TABLE
+	bool "Use the masked CCX PEI register table instead of full-value MSR writes"
+	default n
+	depends on VERMEER_CCX_PEI_SEQ
+	help
+	  Per-thread/core/CCX masked read-modify-write table from the ASRock Rack
+	  B565D4-V1L port. Logs "CCX masked table:" with per-CPU exact counts.
 
 config VERMEER_CPU_EXTRAS
 	bool "CPU extras: CPPC frequencies and checks, IOMMU report (cpu_extras.c)"

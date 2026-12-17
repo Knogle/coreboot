@@ -41,7 +41,12 @@
 #define   ACPI_PM1_EN			(ACPI_PM_EVT_BLK + 0x02)
 #define  ACPI_PM1_CNT_BLK		(ACPI_IO_BASE + 0x04)
 #define  ACPI_PM_TMR_BLK		(ACPI_IO_BASE + 0x08)
+/* Stock 1.J5 AmdCcxZen3Dxe uses 0x413 (C2 = CC6 at 0x414); 0x410 is the coreboot default. */
+#if CONFIG(VERMEER_CCX_STOCK_DXE)
+#define  ACPI_CSTATE_CONTROL		(ACPI_IO_BASE + 0x13)
+#else
 #define  ACPI_CSTATE_CONTROL		(ACPI_IO_BASE + 0x10)
+#endif
 #define  ACPI_GPE0_BLK			(ACPI_IO_BASE + 0x20)
 #define   ACPI_GPE0_STS			(ACPI_GPE0_BLK + 0x00)
 #define   ACPI_GPE0_EN			(ACPI_GPE0_BLK + 0x04)

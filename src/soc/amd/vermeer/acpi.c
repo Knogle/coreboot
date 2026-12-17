@@ -90,11 +90,14 @@ const acpi_cstate_t cstate_cfg_table[] = {
 		.latency = 0x12,
 		.power = 0,
 	},
+#if !CONFIG(VERMEER_CCX_STOCK_DXE)
+	/* Stock publishes only C1 and C2 (CC6 via I/O 0x414, latency 0x12). */
 	[2] = {
 		.ctype = 3,
 		.latency = 350,
 		.power = 0,
 	},
+#endif
 };
 
 const acpi_cstate_t *get_cstate_config_data(size_t *size)
