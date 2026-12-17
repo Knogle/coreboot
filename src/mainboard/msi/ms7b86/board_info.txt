@@ -1,0 +1,7 @@
+Category: desktop
+Board URL: https://www.msi.com/Motherboard/B450-GAMING-PLUS
+ROM IC: W25Q128FW (1.8 V)
+ROM package: SOIC-8
+ROM socketed: no
+Flashrom support: n
+Release year: 2018

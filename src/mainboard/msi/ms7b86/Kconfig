@@ -1,0 +1,46 @@
+## SPDX-License-Identifier: GPL-2.0-only
+
+if BOARD_MSI_MS7B86
+
+config BOARD_SPECIFIC_OPTIONS
+	def_bool y
+	select BOARD_ROMSIZE_KB_16384
+	select DRIVERS_UART_8250IO
+	select SOC_AMD_VERMEER
+	select SUPERIO_NUVOTON_NCT6796D
+
+config MAINBOARD_DIR
+	default "msi/ms7b86"
+
+config MAINBOARD_PART_NUMBER
+	default "MS-7B86"
+
+# SMBIOS strings as reported by the stock MSI firmware (no trailing period).
+config MAINBOARD_SMBIOS_MANUFACTURER
+	default "Micro-Star International Co., Ltd"
+
+config SYSTEM_SMBIOS_MANUFACTURER
+	default "Micro-Star International Co., Ltd"
+
+config MAINBOARD_SMBIOS_PRODUCT_NAME
+	default "B450 GAMING PLUS (MS-7B86)"
+
+config FMDFILE
+	default "src/mainboard/msi/ms7b86/board.fmd"
+
+config DEVICETREE
+	default "devicetree.cb"
+
+config MS7B86_EZDEBUG_HOLD
+	bool "Bring-up: hold each EZ Debug progress marker for ~3 seconds"
+	default n
+	help
+	  Each progress pattern on the EZ Debug LEDs is held for about three
+	  seconds, so the sequence is visible even if a later crash resets the
+	  board.
+
+config SUPERIO_ADDR_BASE
+	hex
+	default 0x4e
+
+endif

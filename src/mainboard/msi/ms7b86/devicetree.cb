@@ -1,0 +1,41 @@
+## SPDX-License-Identifier: GPL-2.0-only
+
+chip soc/amd/vermeer
+	device domain 0 on
+		device ref iommu on end	# stock enables the IOMMU (Linux: AMD-Vi + interrupt remapping)
+		device ref lpc_bridge on
+			chip superio/common
+				device pnp 4e.0 on
+					chip superio/nuvoton/nct6796d
+						device pnp 4e.1 off end		# Parallel
+						device pnp 4e.2 on		# UART A (JCOM1)
+							io  0x60 = 0x3f8
+							irq 0x70 = 4
+						end
+						device pnp 4e.3 off end		# UART B / IR
+						# Off: no PS/2 devices are used. With it on, Linux found a
+						# PNP0303 controller nobody had set up and spent 0.5 s
+						# failing to probe it (2026-11-13).
+						device pnp 4e.5 off end		# PS/2 keyboard/mouse
+						device pnp 4e.6 off end		# CIR
+						device pnp 4e.7 off end		# GPIO6-7
+						device pnp 4e.8 off end		# WDT1, GPIO0-1
+						device pnp 4e.308 off end		# GPIO I/O base (virtual LDN 8 bit 3)
+						device pnp 4e.9 off end		# GPIO8, GPIO1-7
+						device pnp 4e.a off end		# ACPI
+						device pnp 4e.b on		# HW monitor
+							io  0x60 = 0xa20
+							io  0x62 = 0xa30
+							irq 0x70 = 0
+						end
+						device pnp 4e.d off end		# BCLK, WDT2, WDT_MEM
+						device pnp 4e.e off end		# CIR wake-up
+						device pnp 4e.f off end		# GPIO push-pull/open-drain
+						device pnp 4e.14 off end	# Port 80 UART
+						device pnp 4e.16 off end	# Deep sleep
+					end
+				end
+			end
+		end
+	end
+end

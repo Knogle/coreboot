@@ -1,0 +1,4 @@
+## SPDX-License-Identifier: GPL-2.0-only
+
+config BOARD_MSI_MS7B86
+	bool "MS-7B86 (B450 GAMING PLUS) with Ryzen 5000 (Vermeer)"

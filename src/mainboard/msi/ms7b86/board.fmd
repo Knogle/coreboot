@@ -1,0 +1,15 @@
+# The first 0x90f000 bytes are the vendor's AMD firmware (EFS, PSP and BIOS
+# directories, ABL/SMU/APCB/microcode, AMI NVRAM, PSP NVRAM, APOB_NV) and are
+# written unchanged except for the patched BIOS directory entries.
+#
+# MSI_ID and MSI_TOP are also copied from the vendor image: they hold the board ID
+# strings ($MSESGN$E7B86AMS... at 0x90f24c, $MS1E7B86AMS...$ at 0xffe7b8) that the
+# Flash BIOS button (F75504) looks for before it accepts a file.
+FLASH 16M {
+	AMDFW@0x0 0x90f000
+	MSI_ID@0x90f000 0x1000
+	BIOS_BIN@0x910000 0x20000
+	FMAP@0x930000 0x1000
+	COREBOOT(CBFS)@0x931000 0x6cd000
+	MSI_TOP@0xffe000 0x2000
+}
