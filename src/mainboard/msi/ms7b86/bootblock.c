@@ -6,6 +6,7 @@
 #include <device/pnp_ops.h>
 #include <device/mmio.h>
 #include <console/console.h>
+#include <soc/irq_probe.h>
 #include <soc/southbridge.h>
 #include <superio/nuvoton/common/nuvoton.h>
 #include <superio/nuvoton/nct6796d/nct6796d.h>
@@ -119,4 +120,5 @@ void bootblock_mainboard_init(void)
 		printk(BIOS_INFO, "MS7B86 LED GPIO%u: mux %02x control %08x legacy %02x\n",
 		       pin, read8p(0xfed80d00 + pin), read32p(0xfed81500 + pin * 4),
 		       read8p(0xfed80100 + pin));
+	vermeer_irq_probe("bootblock");
 }
