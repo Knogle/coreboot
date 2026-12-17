@@ -51,7 +51,7 @@ static uintptr_t get_psp_mmio_base(void)
 		uint64_t reg64 = smn_read64_at(iohc[i].smn_dev,
 					     iohc[i].misc_smn_base | IOHC_MISC_PSP_MMIO_REG);
 
-		if (!(reg64 & IOHC_MMIO_EN))
+		if (!iohc_mmio_enabled(reg64))
 			continue;
 
 		const uint64_t base = reg64 & psp_mmio_mask;

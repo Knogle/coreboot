@@ -37,6 +37,12 @@ struct non_pci_mmio_reg {
 	unsigned long res_idx; /* Use NON_PCI_RES_IDX_AUTO or a specific resource index */
 };
 
+/* An unavailable IOHC register can read as all ones, including the enable bit. */
+static inline bool iohc_mmio_enabled(uint64_t value)
+{
+	return value != UINT64_MAX && (value & IOHC_MMIO_EN);
+}
+
 void read_non_pci_resources(struct device *domain, unsigned long *idx);
 
 void read_soc_memmap_resources(struct device *domain, unsigned long *idx);

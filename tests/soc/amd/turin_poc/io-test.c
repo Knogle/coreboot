@@ -153,13 +153,15 @@ static void check_domain_resources(unsigned int domain_id)
 	assert_non_null(iohc);
 	size_t count;
 	const struct non_pci_mmio_reg *regs = get_iohc_non_pci_mmio_regs(&count);
+	/* Unused BARs are disabled on domain 0 and unavailable on the others. */
+	const uint64_t inactive = domain_id ? UINT64_MAX : 0;
 	unsigned long idx = 7;
 	for (size_t i = 0; i < count; i++) {
-		/* Two enabled BARs, including one above 4 GiB; disabled BARs must vanish. */
+		/* Two enabled BARs, including one above 4 GiB. */
 		const uint64_t base = regs[i].iohc_misc_offset == 0x2d8 ? 0x180000000ull :
 			(regs[i].res_idx == IOMMU_IOAPIC_IDX ? 0xfec10000ull : 0);
 		expect_smn_read64(iohc->smn_dev, iohc->misc_smn_base + regs[i].iohc_misc_offset,
-				  base ? base | IOHC_MMIO_EN : 0);
+				  base ? base | IOHC_MMIO_EN : inactive);
 		if (!base)
 			continue;
 		expect_value(resource_range_idx, dev, &domain);
@@ -232,6 +234,15 @@ static void test_psp_stays_on_master_socket(void **state)
 	size_t count;
 	const struct domain_iohc_info *iohc = get_iohc_info(&count);
 	const uint64_t base = 0xfe900000;
+
+	/* No decoded alias yet. An all-ones read must not populate the cache. */
+	for (size_t i = 0; i < count; i++) {
+		if (iohc[i].misc_smn_base && iohc[i].socket == 0)
+			expect_smn_read64(iohc[i].smn_dev, iohc[i].misc_smn_base + 0x2e0,
+					  UINT64_MAX);
+	}
+	assert_int_equal(psp_get_base(), 0);
+
 	for (size_t i = 0; i < count; i++) {
 		if (!iohc[i].misc_smn_base || iohc[i].socket != 0)
 			continue;
