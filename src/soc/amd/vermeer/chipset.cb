@@ -1,0 +1,60 @@
+chip soc/amd/vermeer
+	device cpu_cluster 0 on
+		ops amd_cpu_bus_ops
+	end
+	device domain 0 on
+		ops vermeer_pci_domain_ops
+		device pci 00.0 alias gnb on ops vermeer_root_complex_operations end
+		device pci 00.2 alias iommu off ops amd_iommu_ops end
+
+		# Topology as found on MS-7B86 (Matisse/Vermeer I/O die). The external GPP root
+		# ports stay off until their links are trained (DXIO/MPIO, not implemented):
+		# scanning behind an untrained port hangs the fabric and resets the board.
+		device pci 01.0 on end # Dummy host bridge, do not disable
+		device pci 01.1 alias gpp_bridge_1_1 off ops amd_external_pcie_gpp_ops end
+		device pci 01.2 alias gpp_bridge_1_2 off ops amd_external_pcie_gpp_ops end
+		device pci 01.3 alias gpp_bridge_1_3 off ops amd_external_pcie_gpp_ops end
+		device pci 01.4 alias gpp_bridge_1_4 off ops amd_external_pcie_gpp_ops end
+		device pci 01.5 alias gpp_bridge_1_5 off ops amd_external_pcie_gpp_ops end
+		device pci 01.6 alias gpp_bridge_1_6 off ops amd_external_pcie_gpp_ops end
+		device pci 01.7 alias gpp_bridge_1_7 off ops amd_external_pcie_gpp_ops end
+		device pci 02.0 on end # Dummy host bridge, do not disable
+		device pci 02.1 alias gpp_bridge_2_1 off ops amd_external_pcie_gpp_ops end
+		device pci 03.0 on end # Dummy host bridge, do not disable
+		device pci 03.1 alias gpp_bridge_3_1 off ops amd_external_pcie_gpp_ops end
+		device pci 03.2 alias gpp_bridge_3_2 off ops amd_external_pcie_gpp_ops end
+		device pci 03.3 alias gpp_bridge_3_3 off ops amd_external_pcie_gpp_ops end
+		device pci 03.4 alias gpp_bridge_3_4 off ops amd_external_pcie_gpp_ops end
+		device pci 03.5 alias gpp_bridge_3_5 off ops amd_external_pcie_gpp_ops end
+		device pci 03.6 alias gpp_bridge_3_6 off ops amd_external_pcie_gpp_ops end
+		device pci 03.7 alias gpp_bridge_3_7 off ops amd_external_pcie_gpp_ops end
+		device pci 04.0 on end # Dummy host bridge, do not disable
+		device pci 04.1 alias gpp_bridge_4_1 off ops amd_external_pcie_gpp_ops end
+		device pci 05.0 on end # Dummy host bridge, do not disable
+		device pci 07.0 on end # Dummy host bridge, do not disable
+		device pci 07.1 alias internal_bridge_7_1 on ops amd_internal_pcie_gpp_ops end
+		device pci 08.0 on end # Dummy host bridge, do not disable
+		device pci 08.1 alias internal_bridge_8_1 on ops amd_internal_pcie_gpp_ops end
+		device pci 08.2 alias internal_bridge_8_2 on ops amd_internal_pcie_gpp_ops end
+		device pci 08.3 alias internal_bridge_8_3 on ops amd_internal_pcie_gpp_ops end
+
+		device pci 14.0 alias smbus on ops amd_smbus_ops end # primary FCH function
+		device pci 14.3 alias lpc_bridge on ops amd_lpc_ops end
+
+		device pci 18.0 alias data_fabric_0 on ops amd_data_fabric_ops end
+		device pci 18.1 alias data_fabric_1 on ops amd_data_fabric_ops end
+		device pci 18.2 alias data_fabric_2 on ops amd_data_fabric_ops end
+		device pci 18.3 alias data_fabric_3 on ops amd_data_fabric_ops end
+		device pci 18.4 alias data_fabric_4 on ops amd_data_fabric_ops end
+		device pci 18.5 alias data_fabric_5 on ops amd_data_fabric_ops end
+		device pci 18.6 alias data_fabric_6 on ops amd_data_fabric_ops end
+		device pci 18.7 alias data_fabric_7 on ops amd_data_fabric_ops end
+	end
+
+	device mmio 0xfedc2000 alias i2c_0 off ops soc_amd_i2c_mmio_ops end
+	device mmio 0xfedc3000 alias i2c_1 off ops soc_amd_i2c_mmio_ops end
+	device mmio 0xfedc4000 alias i2c_2 off ops soc_amd_i2c_mmio_ops end
+	device mmio 0xfedc5000 alias i2c_3 off ops soc_amd_i2c_mmio_ops end
+	device mmio 0xfedc9000 alias uart_0 off ops amd_uart_mmio_ops end
+	device mmio 0xfedca000 alias uart_1 off ops amd_uart_mmio_ops end
+end
