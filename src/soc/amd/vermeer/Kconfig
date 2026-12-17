@@ -164,6 +164,12 @@ config VERMEER_FCH_IRQ_STOCK
 	help
 	  Experiment: PIT IRQ0 never reaches the 8259. See fch_irq_stock.c.
 
+config VERMEER_SMU_DXE_REPLAY
+	bool "Replay the stock DXE MP1 messages (0x2c/0x23/0x03/0x0c/0x37/0x46, C0010074) with IRQ probes"
+	default n
+	help
+	  Experiment for the missing maskable interrupts. See smu_dxe_replay.c.
+
 config VERMEER_CCX_PEI_SEQ
 	bool "Replay the stock AmdCcxZen3Pei MSR sequence (with pulses) and PEI SMU msgs"
 	default n
