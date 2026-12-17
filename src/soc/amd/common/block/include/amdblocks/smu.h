@@ -23,6 +23,10 @@ struct smu_payload {
  * on error it leaves the caller's payload unchanged.
  */
 int32_t send_smu_message_raw(enum smu_message_id message_id, struct smu_payload *arg);
+/* No printk. Quiet Vermeer ACKs also have a raw-TSC deadline and finite poll budget. */
+int32_t send_smu_message_raw_quiet(enum smu_message_id message_id, struct smu_payload *arg);
+/* Optional board diagnostic: high byte is reason, low 24 bits completed polls. */
+void mainboard_smu_poll_snapshot(uint32_t tagged_polls, uint32_t tsc_ms, uint32_t monotonic_ms);
 enum cb_err send_smu_message(enum smu_message_id message_id, struct smu_payload *arg);
 
 #endif /* AMD_BLOCK_SMU_H */
