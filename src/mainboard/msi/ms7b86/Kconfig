@@ -1,20 +1,15 @@
 ## SPDX-License-Identifier: GPL-2.0-only
 
-if BOARD_MSI_MS7B86
+if BOARD_MSI_MS7B86 || BOARD_MSI_MS7C02
 
 config MS7C02_SERIAL_UPDATE
-	bool "MS-7C02 32 MiB profile with serial EDK2 updates"
-	depends on PAYLOAD_EDK2 && !MS7B86_FTPM_EXPERIMENT
+	def_bool BOARD_MSI_MS7C02 && PAYLOAD_EDK2
 	select VBOOT_LIB
-	help
-	  Select the Tomahawk MAX II validation profile with two signed
-	  payload slots in the upper flash bank. This requires the 32 MiB
-	  MS-7C02 layout and a prebuilt fallback payload. See the board
-	  documentation for the required firmware inputs.
 
 config MS7C02_DESKTOP_IO
 	bool "Use the MS-7C02 desktop I/O configuration"
 	depends on MS7C02_SERIAL_UPDATE
+	default y
 	select ACPI_MOTHERBOARD_RESOURCES_CID
 	select AZALIA_HDA_CODEC_SUPPORT
 	help
@@ -23,14 +18,66 @@ config MS7C02_DESKTOP_IO
 
 config MS7C02_M2_SATA
 	bool "Route the MS-7C02 M.2 socket for SATA"
+	depends on BOARD_MSI_MS7C02
+	default y
 	help
 	  Use the H.40 SATA lane assignment for the B450 Tomahawk Max II.
 	  Leave this disabled for the full-width PCIe M.2 configuration.
 
+if BOARD_MSI_MS7C02
+
+comment "Select edk2 under Payload to build the MS-7C02 image"
+	depends on !PAYLOAD_EDK2
+
+comment "Keep the 16 MiB upper bank size. The complete ms7c02.rom is 32 MiB."
+
+config MS7C02_FACTORY_ROM
+	string "Path to the 32 MiB MS-7C02 H.40 flash backup"
+	default "../factory.rom"
+	help
+	  Supply a verified readback of this board's original H.40 flash.
+	  The build preserves its lower 16 MiB in the complete ms7c02.rom.
+
+config VERMEER_VENDOR_IMAGE
+	default "../msi-blobs"
+
+config PAYLOAD_FILE
+	default "../UEFIPAYLOAD.fd" if PAYLOAD_EDK2
+
+# Keep the absolute checkout path out of the config file in CBFS.
+config AMD_OPENSIL_MPIO_CHIP_H_FILE
+	default "vendorcode/amd/opensil/stub/mpio/chip.h"
+
+config VERMEER_RELEASE_APS
+	default y
+
+config VERMEER_NATIVE_DXIO
+	default y
+
+config VERMEER_CCX_MASKED_ONLY
+	default y if !VERMEER_CCX_PEI_SEQ
+
+config VERMEER_NBIO_IOAPIC
+	default y
+
+config VERMEER_CPU_EXTRAS
+	default y
+
+config VERMEER_CPU_BRAND
+	default y if VERMEER_CPU_EXTRAS
+
+config ON_DEVICE_ROM_LOAD
+	default n
+
+config SMMSTORE
+	default n
+
+endif
+
 config BOARD_SPECIFIC_OPTIONS
 	def_bool y
 	select BOARD_ROMSIZE_KB_16384
-	select DRIVERS_OPTION_CFR_ENABLED if PAYLOAD_EDK2
+	select DRIVERS_OPTION_CFR_ENABLED if PAYLOAD_EDK2 && BOARD_MSI_MS7B86
 	select HAVE_OPTION_TABLE
 	select HAVE_CMOS_DEFAULT
 	select DRIVERS_UART_8250IO
@@ -44,6 +91,7 @@ config MAINBOARD_DIR
 	default "msi/ms7b86"
 
 config MAINBOARD_PART_NUMBER
+	default "MS-7C02" if BOARD_MSI_MS7C02
 	default "MS-7B86"
 
 # SMBIOS strings as reported by the stock MSI firmware (no trailing period).
@@ -54,6 +102,7 @@ config SYSTEM_SMBIOS_MANUFACTURER
 	default "Micro-Star International Co., Ltd"
 
 config MAINBOARD_SMBIOS_PRODUCT_NAME
+	default "B450 TOMAHAWK MAX II (MS-7C02)" if BOARD_MSI_MS7C02
 	default "B450 GAMING PLUS (MS-7B86)"
 
 config FMDFILE
@@ -92,7 +141,7 @@ config AMD_FTPM_AUTO_RECOVERY
 config MS7B86_FTPM_EXPERIMENT
 	bool "Experimental AMD fTPM and PSP flash service"
 	default n
-	depends on HAVE_SMI_HANDLER && PAYLOAD_EDK2
+	depends on BOARD_MSI_MS7B86 && HAVE_SMI_HANDLER && PAYLOAD_EDK2
 	select SOC_AMD_COMMON_BLOCK_PSP_SMI
 	select AMD_CRB_FTPM
 	# edk2 drives the fTPM through UefiPayloadPkg's Tpm2InstanceLibAmdFtpm (local

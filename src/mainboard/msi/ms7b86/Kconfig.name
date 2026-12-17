@@ -2,3 +2,10 @@
 
 config BOARD_MSI_MS7B86
 	bool "MS-7B86 (B450 GAMING PLUS) with Ryzen 5000 (Vermeer)"
+
+config BOARD_MSI_MS7C02
+	bool "B450 TOMAHAWK MAX II (MS-7C02)"
+	help
+	  Select the Vermeer configuration with a prebuilt EDK2 payload.
+	  See Documentation/mainboard/msi/ms7c02/ms7c02.md for the firmware
+	  inputs and the 32 MiB flash image layout.
