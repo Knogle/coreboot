@@ -3,10 +3,12 @@
 #include <amdblocks/lpc.h>
 #include <bootblock_common.h>
 #include <commonlib/helpers.h>
+#include <device/pci_ops.h>
 #include <device/pnp_ops.h>
 #include <device/mmio.h>
 #include <console/console.h>
 #include <soc/irq_probe.h>
+#include <soc/pci_devs.h>
 #include <soc/southbridge.h>
 #include <superio/nuvoton/common/nuvoton.h>
 #include <superio/nuvoton/nct6796d/nct6796d.h>
@@ -40,9 +42,15 @@ static const struct {
 	{ 0x2c, 0x01 }, { 0x2d, 0x00 }, { 0x2e, 0x00 }, { 0x2f, 0x00 },
 };
 
+static uint32_t lpc44;
+static uint8_t lpc48;
+static uint8_t sio2a;
+
 static void ms7b86_sio_init(void)
 {
 	nuvoton_pnp_enter_conf_state(GLOBAL_DEV);
+	if (CONFIG(MS7C02_SERIAL_UPDATE))
+		sio2a = pnp_read_config(GLOBAL_DEV, 0x2a);
 	for (size_t i = 0; i < ARRAY_SIZE(sio_global); i++)
 		pnp_write_config(GLOBAL_DEV, sio_global[i].reg, sio_global[i].val);
 	/* UART A clock as set by the vendor firmware */
@@ -73,6 +81,10 @@ void bootblock_mainboard_early_init(void)
 	post_code(0xc1);
 	ez_debug_leds(EZ_STAGE_FCH);
 
+	if (CONFIG(MS7C02_SERIAL_UPDATE)) {
+		lpc44 = pci_read_config32(SOC_LPC_DEV, 0x44);
+		lpc48 = pci_read_config8(SOC_LPC_DEV, 0x48);
+	}
 	lpc_enable_sio_decode(LPC_SELECT_SIO_4E4F);
 	lpc_enable_decode(DECODE_ENABLE_SERIAL_PORT0);
 	post_code(0xc2);
@@ -109,6 +121,9 @@ static void setup_store_check(void)
 void bootblock_mainboard_init(void)
 {
 	post_code(0xc4);
+	if (CONFIG(MS7C02_SERIAL_UPDATE))
+		printk(BIOS_INFO, "H40 pre-init LPC44=%08x LPC48=%02x SIO2A=%02x\n",
+		       lpc44, lpc48, sio2a);
 	/* HW monitor at the stock bases; 16-byte windows leave 0xb00 to the FCH SMBus. */
 	lpc_set_wideio_range(0x0a20, 16);
 	lpc_set_wideio_range(0x0a30, 16);
