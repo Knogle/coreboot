@@ -32,3 +32,8 @@ VERMEER_VENDOR_REGIONS := MSI_ID MSI_TOP
 ifeq ($(CONFIG_MS7B86_FTPM_EXPERIMENT),y)
 VERMEER_AMDFW_REGIONS := AMDFW PSP_NVRAM PSP_RPMC_NVRAM AMDFW_GAP RW_MRC_CACHE AMDFW_HI
 endif
+
+ifeq ($(CONFIG_MS7C02_SERIAL_UPDATE),y)
+ramstage-y += update/monitor.c update/auth.c update/flash.c update/receive.c
+ramstage-generic-ccopts += -I$(top)/3rdparty/vboot/firmware/2lib/include
+endif

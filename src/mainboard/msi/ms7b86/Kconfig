@@ -2,6 +2,16 @@
 
 if BOARD_MSI_MS7B86
 
+config MS7C02_SERIAL_UPDATE
+	bool "MS-7C02 32 MiB profile with serial EDK2 updates"
+	depends on PAYLOAD_EDK2 && !MS7B86_FTPM_EXPERIMENT
+	select VBOOT_LIB
+	help
+	  Select the Tomahawk MAX II validation profile with two signed
+	  payload slots in the upper flash bank. This requires the 32 MiB
+	  MS-7C02 layout and a prebuilt fallback payload. See the board
+	  documentation for the required firmware inputs.
+
 config BOARD_SPECIFIC_OPTIONS
 	def_bool y
 	select BOARD_ROMSIZE_KB_16384
