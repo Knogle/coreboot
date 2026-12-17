@@ -6,6 +6,7 @@
 #include <types.h>
 #include <acpi/acpigen.h>
 
+void soc_generate_cpc(unsigned int cpu);
 void generate_cppc_entries(unsigned int core_id);
 enum cb_err get_ccx_cppc_min_frequency(uint32_t *freq);
 enum cb_err get_ccx_cppc_nom_frequency(uint32_t *freq);

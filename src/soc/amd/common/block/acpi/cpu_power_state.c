@@ -7,6 +7,7 @@
 #include <console/console.h>
 #include <cpu/amd/msr.h>
 #include <cpu/x86/msr.h>
+#include <option.h>
 #include <soc/msr.h>
 #include <types.h>
 
@@ -158,6 +159,11 @@ static size_t get_cstate_info(acpi_cstate_t *cstate_values)
 	return i;
 }
 
+/* SoCs that publish _CPC some other way (e.g. a PCC mailbox) override this. */
+__weak void soc_generate_cpc(unsigned int cpu)
+{
+}
+
 void generate_cpu_entries(const struct device *device)
 {
 	int logical_cores;
@@ -198,7 +204,11 @@ void generate_cpu_entries(const struct device *device)
 		else
 			acpigen_write_PSD_package(0, logical_cores, SW_ALL);
 
-		acpigen_write_PPC(0);
+		unsigned int limit = 0;
+
+		if (CONFIG(SOC_AMD_VERMEER))
+			limit = get_uint_option("cpu_performance_limit", 0);
+		acpigen_write_PPC(MIN(limit, pstate_count ? pstate_count - 1 : 0));
 
 		acpigen_write_CST_package(cstate_values, cstate_count);
 
@@ -207,6 +217,8 @@ void generate_cpu_entries(const struct device *device)
 
 		if (CONFIG(SOC_AMD_COMMON_BLOCK_ACPI_CPPC))
 			generate_cppc_entries(cpu);
+		else
+			soc_generate_cpc(cpu);
 
 		acpigen_write_processor_device_end();
 	}
