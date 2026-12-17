@@ -9,6 +9,7 @@
 static const unsigned short pci_device_ids[] = {
 	PCI_DID_AMD_SB900_HDA,
 	PCI_DID_AMD_CZ_HDA,
+	PCI_DID_AMD_FAM17H_MODEL70H_HDA,
 	PCI_DID_AMD_FAM17H_HDA1,
 	0
 };
