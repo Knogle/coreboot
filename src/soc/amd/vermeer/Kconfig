@@ -83,6 +83,15 @@ config CHIPSET_DEVICETREE
 	string
 	default "soc/amd/vermeer/chipset.cb"
 
+config VERMEER_RELEASE_APS
+	bool "Release the APs through SMU::PWR::THREAD_ENABLE before MP init"
+	default n
+	help
+	  On Zen 3 the APs stay in reset until their THREAD_ENABLE bit is set; they then
+	  start at the BSP's reset vector. A stub synchronizes their memory-routing
+	  registers and waits for coreboot's MP startup callback to send them to the
+	  SIPI trampoline.
+
 config VERMEER_NATIVE_DXIO
 	bool "Native DXIO 3.1 initialization for Vermeer"
 	default n
@@ -138,6 +147,26 @@ config VERMEER_NBIO_IOAPIC
 	default n
 	help
 	  Needed in ACPI mode: the DSDT _PRT routes PCIe INTx to GSI 24 and up.
+
+config VERMEER_CPU_EXTRAS
+	bool "CPU extras: CPPC frequencies and checks, IOMMU report (cpu_extras.c)"
+	default n
+	help
+	  Logs "Vermeer extras:" lines with read-backs so a step that does not
+	  apply cleanly is visible.
+
+config VERMEER_CPU_BRAND
+	bool "Write the CPU brand string from SMU message 0x0d (C0010030..35)"
+	default n
+	depends on VERMEER_CPU_EXTRAS
+	help
+	  Linux printed "AMD 19/21": the CPUID brand string was empty.
+
+config VERMEER_ACPI_CPPC
+	bool "Generate MSR-based ACPI _CPC for amd_pstate"
+	default n
+	depends on VERMEER_CPU_EXTRAS
+	select SOC_AMD_COMMON_BLOCK_ACPI_CPPC
 
 config VERMEER_IOHC_SMI_ENABLE
 	bool "Set root complex 00:00.0 config 0x4c like stock FchSmmInit (00800010)"

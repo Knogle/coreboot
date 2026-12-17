@@ -13,10 +13,15 @@ all_x86-y	+= uart.c
 bootblock-y	+= early_fch.c
 bootblock-y	+= espi_util.c
 
+ramstage-y	+= ccx.c
+ramstage-y	+= ap_stub.S
+ramstage-y	+= cpu.c
 ramstage-y	+= fch.c
+ramstage-y	+= mca.c
 ramstage-y	+= memmap.c
 ramstage-y	+= root_complex.c
 ramstage-y	+= usb.c
+ramstage-$(CONFIG_VERMEER_CPU_EXTRAS) += cpu_extras.c
 
 smm-y		+= gpio.c
 smm-y		+= root_complex.c
