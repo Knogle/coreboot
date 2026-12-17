@@ -177,6 +177,13 @@ config VERMEER_STOCK_READBACK
 	  Debug: tables from an emulated stock boot (tools/gen_readback.py). See
 	  stock_readback.c.
 
+config VERMEER_CCX_MASKED_ONLY
+	bool "Apply only the masked Zen 3 CCX register sequence"
+	depends on !VERMEER_CCX_PEI_SEQ
+	help
+	  Apply the masked per-thread, per-core and per-CCX register settings
+	  on Vermeer B2. Leave the additional SMU and DXE experiments disabled.
+
 config VERMEER_CCX_PEI_SEQ
 	bool "Replay the stock AmdCcxZen3Pei MSR sequence (with pulses) and PEI SMU msgs"
 	default n

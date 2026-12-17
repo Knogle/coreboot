@@ -56,8 +56,8 @@ static const struct { uint32_t idx; uint64_t val; } seq[] = {
 /*
  * Masked CCX PEI register table (VERMEER_CCX_MASKED_TABLE), copied from the ASRock
  * Rack B565D4-V1L AM4 port (github.com/Knogle, vermeer/vermeer_cpu.c, GPL-2.0):
- * new = (old & ~mask) | data. Rows 0..8 apply to every thread, 9..27 to thread 0
- * of each core, 28..29 to the first core of each CCX. Unlike the full-value
+ * new = (old & ~mask) | data. Rows 0..8 apply to every thread, 9..28 to thread 0
+ * of each core, 29..30 to the first core of each CCX. Unlike the full-value
  * sequence above it keeps the chip's own bits (C0011093/97, C00110E8/EA hold
  * per-part values).
  */
@@ -79,12 +79,13 @@ static const struct { uint32_t idx; uint64_t data, mask; } masked[] = {
 	{ 0xc0011029, 0x0001000000000000ULL, 0x0001000000000000ULL },
 	{ 0xc001102a, 0x0000000000018080ULL, 0x0000000000018080ULL },
 	{ 0xc001102c, 0x0400000000000000ULL, 0x0400000000000000ULL },
+	{ 0xc001102d, 0x0200800800000000ULL, 0x0200801800000000ULL },
 	{ 0xc001102d, 0x0000001800000000ULL, 0x0218801800000000ULL },
 	{ 0xc001102e, 0x0000000000000000ULL, 0x000000000000001cULL },
 	{ 0xc001102e, 0x0000000000000060ULL, 0x0000000000004062ULL },
 	{ 0xc00110e2, 0x0002000000080018ULL, 0x0002000100080018ULL },
 	{ 0xc00110e5, 0x5300000040002000ULL, 0x5300000040002000ULL },
-	{ 0xc00110e5, 0x0000000004002100ULL, 0x4000040004002100ULL },
+	{ 0xc00110e5, 0x0000000004002100ULL, 0x4100040004002100ULL },
 	{ 0xc00110e7, 0x0000000000000088ULL, 0x0000000000000088ULL },
 	{ 0xc00110e7, 0x0000000000000000ULL, 0x0000000000000008ULL },
 	{ 0xc00110e8, 0x0000000000000ff0ULL, 0x0000000000000ff0ULL },
@@ -106,8 +107,8 @@ static void apply_masked(void)
 	unsigned int sel = 0, chg = 0, ok = 0;
 
 	for (size_t row = 0; row < ARRAY_SIZE(masked); row++) {
-		if ((row >= 9 && row < 28 && id % threads) ||
-		    (row >= 28 && (id & (threads > 1 ? 15U : 7U))))
+		if ((row >= 9 && row < 29 && id % threads) ||
+		    (row >= 29 && (id & (threads > 1 ? 15U : 7U))))
 			continue;
 		msr_t v = rdmsr(masked[row].idx);
 		const uint64_t want = (v.raw & ~masked[row].mask) | masked[row].data;
@@ -266,8 +267,38 @@ static void smu(uint32_t msg, uint32_t arg0)
 	       msg, arg0, resp, p.msg[0], p.msg[1], p.msg[2], p.msg[3]);
 }
 
+static void apply_masked_cpu(void *unused)
+{
+	apply_masked();
+}
+
+/* H.40 enables core C6 once per physical core in AmdCcxZen3Dxe. */
+static void enable_core_c6(void *unused)
+{
+	const unsigned int threads = ((cpuid_ebx(0x8000001e) >> 8) & 0xff) + 1;
+
+	if ((cpuid_ebx(1) >> 24) % threads == 0)
+		msr_set(0xc0010296, BIT(6) | BIT(14) | BIT(22));
+}
+
 static void ccx_pei_seq(void *unused)
 {
+	if (CONFIG(VERMEER_CCX_MASKED_ONLY)) {
+		if (cpuid_eax(1) != 0x00a20f12 || cpuid_eax(0x80000001) != 0x00a20f12) {
+			printk(BIOS_WARNING, "CCX masked table: unexpected CPU, skipping\n");
+			return;
+		}
+
+		/* The MP helper calls the BSP first and then each AP exactly once. */
+		if (mp_run_on_all_cpus_synchronously(apply_masked_cpu, NULL) != CB_SUCCESS)
+			printk(BIOS_ERR, "CCX masked table: AP dispatch failed\n");
+		report_masked();
+		if (get_uint_option("cpu_core_c6", 1) &&
+		    mp_run_on_all_cpus_synchronously(enable_core_c6, NULL) != CB_SUCCESS)
+			printk(BIOS_WARNING, "Core C6 setup incomplete\n");
+		return;
+	}
+
 	dxe_core_c6 = get_uint_option("cpu_core_c6", 1);
 	printk(BIOS_INFO, "CCX stock DXE: core C6 %s (setup option)\n",
 	       dxe_core_c6 ? "enabled" : "DISABLED, C0010296 left at reset value");
