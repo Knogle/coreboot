@@ -11,6 +11,12 @@
 #include <thread.h>
 #include <timer.h>
 
+/* Lets a mainboard switch ASPM setup off at run time, e.g. from a setup option. */
+__weak bool pciexp_aspm_allowed(void)
+{
+	return true;
+}
+
 static unsigned int ext_cap_id(unsigned int cap)
 {
 	return cap & 0xffff;
@@ -795,11 +801,11 @@ static void pciexp_tune_dev(struct device *dev)
 		pciexp_enable_clock_power_pm(dev, cap);
 
 	/* Enable L1 Sub-State when both root port and endpoint support */
-	if (CONFIG(PCIEXP_L1_SUB_STATE))
+	if (CONFIG(PCIEXP_L1_SUB_STATE) && pciexp_aspm_allowed())
 		pciexp_config_L1_sub_state(root, dev);
 
 	/* Check for and enable ASPM */
-	if (CONFIG(PCIEXP_ASPM))
+	if (CONFIG(PCIEXP_ASPM) && pciexp_aspm_allowed())
 		pciexp_enable_aspm(root, root_cap, dev, cap);
 
 	/* Clear PCIe Lane Error Status */
@@ -941,7 +947,8 @@ void pciexp_scan_bus(struct bus *bus, unsigned int min_devfn,
 	 * If no endpoint is connected and this is a root port, program ASPM
 	 * based on the root port's own capabilities.
 	 */
-	if (!has_children && pcie_is_root_port(bus->dev) && CONFIG(PCIEXP_ASPM)) {
+	if (!has_children && pcie_is_root_port(bus->dev) && CONFIG(PCIEXP_ASPM) &&
+	    pciexp_aspm_allowed()) {
 		root_cap = pci_find_capability(bus->dev, PCI_CAP_ID_PCIE);
 		if (root_cap)
 			pciexp_enable_aspm_root_port_only(bus->dev, root_cap);

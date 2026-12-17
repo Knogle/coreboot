@@ -77,6 +77,7 @@ void pci_dev_read_resources(struct device *dev);
 void pci_bus_read_resources(struct device *dev);
 void pci_dev_set_resources(struct device *dev);
 bool pci_rebar_allowed(const struct device *dev);
+bool pciexp_aspm_allowed(void);
 void pci_dev_enable_resources(struct device *dev);
 void pci_bus_enable_resources(struct device *dev);
 void pci_bus_reset(struct bus *bus);
