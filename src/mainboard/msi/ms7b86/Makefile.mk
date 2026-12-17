@@ -34,7 +34,7 @@ VERMEER_AMDFW_REGIONS := AMDFW PSP_NVRAM PSP_RPMC_NVRAM AMDFW_GAP RW_MRC_CACHE A
 endif
 
 ifeq ($(CONFIG_MS7C02_SERIAL_UPDATE),y)
-ramstage-y += ms7c02_power.c
+ramstage-y += ms7c02_power.c ms7c02_io.c
 ramstage-y += update/monitor.c update/auth.c update/flash.c update/receive.c
 ramstage-generic-ccopts += -I$(top)/3rdparty/vboot/firmware/2lib/include
 endif
