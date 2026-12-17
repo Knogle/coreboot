@@ -177,6 +177,23 @@ config VERMEER_TEST_NO_HIGH_RAM
 	  Diagnostic. The payload then only sees memory below 4 GiB, which tells
 	  whether DMA or CPU access above 4 GiB corrupts EDK2 memory.
 
+config VERMEER_VENDOR_IMAGE
+	string "Vendor firmware image to take the AMD PSP/BIOS directories from"
+	default "../blobs/backup/mmio-read1.bin"
+	help
+	  A full 16 MiB image of the board's own flash chip. Everything below
+	  VERMEER_AMDFW_SIZE (EFS, all PSP and BIOS directories, ABL, SMU, APCB,
+	  microcode, PSP NVRAM, APOB_NV) is copied into coreboot.rom unchanged,
+	  except for the APOB destination (type 0x61) and the BIOS reset image
+	  (type 0x62) entries, which are pointed at coreboot.
+
+config VERMEER_AMDFW_SIZE
+	hex
+	default 0x90f000
+	help
+	  Size of the region at the start of flash that is taken from the vendor
+	  image. Must match the AMDFW region in the board's FMAP.
+
 config EARLY_RESERVED_DRAM_BASE
 	hex
 	default 0xa1ff000
