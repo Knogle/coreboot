@@ -37,7 +37,7 @@ static void soc_finalize(void *unused)
 	if (!acpi_is_wakeup_s3()) {
 		acpi_clear_pm_gpe_status();
 
-		if (CONFIG(HAVE_SMI_HANDLER)) {
+		if (CONFIG(HAVE_SMI_HANDLER) && !CONFIG(VERMEER_ACPI_ENABLED_AT_BOOT)) {
 			acpi_disable_sci();
 			fch_enable_power_button_smi();
 		} else {
