@@ -6,7 +6,7 @@ umask 077
 
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 out=$(realpath -m "${1:?supply a new output directory}")
-vendor=$(realpath "${2:?supply E7B86AMS.1J5}")
+vendor=$(realpath "${2:?supply E7B86AMS.1J5 or its extracted directory}")
 fallback=$(realpath "${3:?supply the V7 UEFIPAYLOAD.fd}")
 vboot=$(realpath "${VBOOT_SOURCE_DIR:-$root/3rdparty/vboot}")
 sdk=$(realpath "${XGCCPATH:-$root/util/crossgcc/xgcc/bin}")
@@ -26,7 +26,6 @@ verify() {
 	printf '%s  %s\n' "$1" "$2" | sha256sum --check
 }
 
-verify 47e536fd5dde7756979b24865313986138b826c20075697876a4dcd931df8d0d "$vendor"
 # EDK2 records workspace paths. Keep the two build profiles separate.
 case $(sha256sum < "$fallback" | cut -d' ' -f1) in
 7618c3b3f6691dd2e9c8f90a85d86eb33ae2258bb99b765b46fe57faa77cd062)
@@ -59,10 +58,21 @@ git checkout -q --detach "$base"
 git diff --no-ext-diff "$base" "$head" -- src configs | git apply -
 git clone -q --local --no-hardlinks --no-checkout "$vboot" 3rdparty/vboot
 git -C 3rdparty/vboot checkout -q --detach "$vb"
-cp "$vendor" E7B86AMS.1J5
 cp "$fallback" UEFIPAYLOAD.fd
 export CCACHE_DISABLE=1
 opts=(XGCCPATH="$sdk/" UPDATED_SUBMODULES=1 KERNELVERSION=)
+if [[ -d $vendor ]]; then
+	mkdir blobs
+	cp "$vendor"/{amdfw,MSI_ID,MSI_TOP}.bin blobs/
+	# Check the staged regions independently of the local manifest.
+	verify 18df894aae6c19fd4d084bb1c87251f5786538fe422c6b341c27ce5225fce81c blobs/amdfw.bin
+	verify 50f5100b0689e82e16ad50a27f0ec56aa5b980b22501ca13d0aa74ebb56a8343 blobs/MSI_ID.bin
+	verify 404ea2f573a026aa0a1db36a31f26349edbe3789b2a1f81dbfcf94478b46a148 blobs/MSI_TOP.bin
+	opts+=(VERMEER_VENDOR_IMAGE=blobs)
+else
+	cp "$vendor" E7B86AMS.1J5
+	verify 47e536fd5dde7756979b24865313986138b826c20075697876a4dcd931df8d0d E7B86AMS.1J5
+fi
 make "${opts[@]}" defconfig KBUILD_DEFCONFIG=configs/config.msi_ms7c02
 make -j"${JOBS:-16}" "${opts[@]}"
 verify "$raw" build/coreboot.rom
